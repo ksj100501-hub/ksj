@@ -1,0 +1,2156 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>프로젝트 루시드 2D/3D - 공포 방탈출 게임</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <style>
+        body {
+            font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, system-ui, Roboto, sans-serif;
+            background-color: #000000;
+            user-select: none;
+        }
+        canvas { display: block; }
+        ::-webkit-scrollbar { width: 5px; height: 5px; }
+        ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.6); }
+        ::-webkit-scrollbar-thumb { background: rgba(71, 85, 105, 0.8); border-radius: 9999px; }
+
+        @keyframes pulseDanger {
+            0%, 100% { box-shadow: inset 0 0 30px rgba(220, 38, 38, 0.25); }
+            50% { box-shadow: inset 0 0 75px rgba(220, 38, 38, 0.65); }
+        }
+        .danger-vignette { animation: pulseDanger 1.2s infinite; }
+
+        @keyframes glitchFlicker {
+            0%, 100% { opacity: 1; text-shadow: 0 0 22px rgba(220, 38, 38, 0.9), -2px 0 #7f1d1d, 2px 0 #991b1b; }
+            92% { opacity: 1; transform: translate(0, 0); }
+            93% { opacity: 0.4; transform: translate(-3px, 1px); }
+            94% { opacity: 1; transform: translate(3px, -1px); }
+            95% { opacity: 0.7; transform: translate(0, 0); }
+        }
+        @keyframes eyePulse {
+            0%, 100% { transform: scale(1); filter: drop-shadow(0 0 12px rgba(239, 68, 68, 0.95)); }
+            50% { transform: scale(1.12); filter: drop-shadow(0 0 28px rgba(220, 38, 38, 1)); }
+        }
+        @keyframes jawTopChomp {
+            0% { transform: translateY(-110%) scale(1.1); }
+            35% { transform: translateY(-35%) scale(1.05); }
+            60% { transform: translateY(0%) scale(1); }
+            100% { transform: translateY(8%) scale(1.08); }
+        }
+        @keyframes jawBottomChomp {
+            0% { transform: translateY(110%) scale(1.1); }
+            35% { transform: translateY(35%) scale(1.05); }
+            60% { transform: translateY(0%) scale(1); }
+            100% { transform: translateY(-8%) scale(1.08); }
+        }
+        @keyframes monsterLunge {
+            0% { transform: scale(0.25) rotate(-6deg); opacity: 0; }
+            25% { transform: scale(1.05) rotate(3deg); opacity: 1; }
+            55% { transform: scale(1.35) rotate(-4deg); opacity: 1; }
+            85% { transform: scale(1.85) rotate(2deg); opacity: 1; }
+            100% { transform: scale(2.3); opacity: 0; }
+        }
+        @keyframes screenViolentShake {
+            0%, 100% { transform: translate(0, 0); }
+            15% { transform: translate(-14px, 10px); }
+            30% { transform: translate(16px, -12px); }
+            45% { transform: translate(-12px, -14px); }
+            60% { transform: translate(14px, 12px); }
+            75% { transform: translate(-10px, 8px); }
+        }
+        .glitch-title { animation: glitchFlicker 4s infinite; }
+        .horror-eye { animation: eyePulse 2.4s infinite ease-in-out; }
+        .devour-shake { animation: screenViolentShake 0.45s infinite; }
+        .devour-lunge { animation: monsterLunge 1.9s cubic-bezier(0.22, 1, 0.36, 1) forwards; }
+        .jaw-top { animation: jawTopChomp 1.7s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+        .jaw-bottom { animation: jawBottomChomp 1.7s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+    </style>
+</head>
+<body class="bg-black text-slate-100 h-screen w-screen overflow-hidden flex flex-col select-none">
+
+    <!-- 공포 시작 화면 (순수 검정 배경 + 흘러내리는 핏줄기 캔버스) -->
+    <div id="start-overlay" class="fixed inset-0 z-50 bg-black flex flex-col items-center justify-center p-4 overflow-hidden">
+        <canvas id="blood-canvas" class="absolute inset-0 w-full h-full pointer-events-none z-0"></canvas>
+        <div class="absolute inset-0 pointer-events-none z-0" style="background: radial-gradient(circle at center, rgba(127,29,29,0.14) 0%, rgba(0,0,0,0.92) 78%, #000000 100%);"></div>
+
+        <div class="relative z-10 max-w-md w-full bg-black/85 border border-red-950/90 rounded-2xl p-6 sm:p-8 text-center shadow-[0_0_80px_rgba(153,27,27,0.4)] backdrop-blur-sm">
+            <div class="flex justify-center mb-3">
+                <svg class="w-24 h-14 horror-eye" viewBox="0 0 120 60" fill="none">
+                    <path d="M10 30 Q35 8 60 30 Q35 52 10 30 Z" fill="#1a0303" stroke="#991b1b" stroke-width="2"/>
+                    <circle cx="35" cy="30" r="8" fill="#ef4444"/>
+                    <circle cx="35" cy="30" r="3.5" fill="#000"/>
+                    <path d="M60 30 Q85 8 110 30 Q85 52 60 30 Z" fill="#1a0303" stroke="#991b1b" stroke-width="2"/>
+                    <circle cx="85" cy="30" r="8" fill="#ef4444"/>
+                    <circle cx="85" cy="30" r="3.5" fill="#000"/>
+                    <path d="M44 12 Q60 2 76 12 Q60 22 44 12 Z" fill="#1a0303" stroke="#dc2626" stroke-width="1.5"/>
+                    <circle cx="60" cy="12" r="4.5" fill="#f87171"/>
+                    <circle cx="60" cy="12" r="2" fill="#000"/>
+                </svg>
+            </div>
+            <div class="text-[11px] font-mono tracking-[0.35em] text-red-600 font-bold mb-1">RESTRICTED BIO-FACILITY // B1-4F</div>
+            <h1 class="text-3xl sm:text-4xl font-black tracking-tight text-red-600 glitch-title mb-2">PROJECT LUCID</h1>
+            <p class="text-xs sm:text-sm text-neutral-400 leading-relaxed mb-5">
+                어둠에 잠긴 폐쇄 병동 4층에서 깨어났습니다.<br/>
+                흩어진 단서와 퍼즐을 풀어 열쇠를 찾고, 배회하는 피실험체들의 눈을 피해 1층 정문으로 탈출하세요.
+            </p>
+            <div class="bg-neutral-950/90 border border-red-950/60 rounded-xl p-3 text-left text-xs text-neutral-300 space-y-1.5 mb-6">
+                <div class="flex justify-between"><span class="text-neutral-500">이동 / 달리기</span><span class="font-mono text-red-400">WASD · 방향키 / Shift</span></div>
+                <div class="flex justify-between"><span class="text-neutral-500">조사 · 은신 · 문 열기</span><span class="font-mono text-red-400">E 키 (또는 대상 클릭)</span></div>
+                <div class="flex justify-between"><span class="text-neutral-500">특수 장비 / 아이템</span><span class="font-mono text-red-400">UV 손전등 · 우측 소지품 클릭</span></div>
+            </div>
+            <button onclick="window.startGame()" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-red-950 via-red-800 to-red-950 hover:from-red-800 hover:to-red-700 border border-red-600/80 text-white font-black text-base tracking-widest shadow-[0_0_30px_rgba(220,38,38,0.5)] transition transform active:scale-95 cursor-pointer">
+                🩸 어둠 속으로 들어가기
+            </button>
+        </div>
+    </div>
+
+    <!-- 괴물 포식(먹히는) 점프스케어 연출 오버레이 -->
+    <div id="devour-overlay" class="hidden fixed inset-0 z-50 bg-black flex items-center justify-center overflow-hidden pointer-events-none">
+        <div id="devour-blood-flash" class="absolute inset-0 bg-red-950/75 transition-opacity duration-300"></div>
+
+        <!-- 위쪽 거대 턱과 날카로운 이빨 -->
+        <svg class="jaw-top absolute top-0 left-0 w-full h-1/2 z-20" viewBox="0 0 800 300" preserveAspectRatio="none">
+            <path d="M0,0 L800,0 L800,140 L740,260 L680,150 L610,285 L540,155 L470,295 L400,160 L330,295 L260,155 L190,285 L120,150 L60,260 L0,140 Z" fill="#180202" stroke="#7f1d1d" stroke-width="5"/>
+            <polygon points="470,295 452,185 488,185" fill="#e5e5e5"/>
+            <polygon points="330,295 312,185 348,185" fill="#e5e5e5"/>
+            <polygon points="610,285 592,180 628,180" fill="#d4d4d4"/>
+            <polygon points="190,285 172,180 208,180" fill="#d4d4d4"/>
+            <polygon points="740,260 725,170 755,170" fill="#a3a3a3"/>
+            <polygon points="60,260 45,170 75,170" fill="#a3a3a3"/>
+            <circle cx="470" cy="295" r="6" fill="#dc2626"/>
+            <circle cx="330" cy="295" r="6" fill="#dc2626"/>
+        </svg>
+
+        <!-- 중앙 돌진하는 괴물 얼굴 & 붉은 눈동자 -->
+        <div id="devour-monster-face" class="devour-lunge relative z-10 flex flex-col items-center">
+            <svg class="w-80 h-80 sm:w-96 sm:h-96" viewBox="0 0 240 240">
+                <circle cx="120" cy="120" r="95" fill="#090101" stroke="#991b1b" stroke-width="4"/>
+                <ellipse cx="78" cy="95" rx="24" ry="14" fill="#dc2626"/>
+                <circle cx="78" cy="95" r="7" fill="#000"/>
+                <ellipse cx="162" cy="95" rx="24" ry="14" fill="#dc2626"/>
+                <circle cx="162" cy="95" r="7" fill="#000"/>
+                <ellipse cx="120" cy="64" rx="16" ry="10" fill="#ef4444"/>
+                <circle cx="120" cy="64" r="4.5" fill="#000"/>
+                <path d="M52,145 Q120,215 188,145 Q120,175 52,145 Z" fill="#450a0a" stroke="#ef4444" stroke-width="3"/>
+                <polygon points="75,152 83,174 91,155" fill="#f5f5f5"/>
+                <polygon points="105,158 113,182 121,159" fill="#f5f5f5"/>
+                <polygon points="135,158 143,182 151,156" fill="#f5f5f5"/>
+                <polygon points="160,152 167,172 174,149" fill="#f5f5f5"/>
+            </svg>
+            <div id="devour-monster-name" class="text-2xl sm:text-3xl font-black tracking-widest text-red-500 uppercase drop-shadow-[0_0_20px_rgba(220,38,38,1)]">
+                피실험체에게 삼켜졌습니다
+            </div>
+        </div>
+
+        <!-- 아래쪽 거대 턱과 날카로운 이빨 -->
+        <svg class="jaw-bottom absolute bottom-0 left-0 w-full h-1/2 z-20" viewBox="0 0 800 300" preserveAspectRatio="none">
+            <path d="M0,300 L800,300 L800,160 L740,40 L680,150 L610,15 L540,145 L470,5 L400,140 L330,5 L260,145 L190,15 L120,150 L60,40 L0,160 Z" fill="#180202" stroke="#7f1d1d" stroke-width="5"/>
+            <polygon points="470,5 452,115 488,115" fill="#e5e5e5"/>
+            <polygon points="330,5 312,115 348,115" fill="#e5e5e5"/>
+            <polygon points="610,15 592,120 628,120" fill="#d4d4d4"/>
+            <polygon points="190,15 172,120 208,120" fill="#d4d4d4"/>
+            <polygon points="740,40 725,130 755,130" fill="#a3a3a3"/>
+            <polygon points="60,40 45,130 75,130" fill="#a3a3a3"/>
+        </svg>
+    </div>
+
+    <!-- 상단 상태 바 -->
+    <header class="h-14 bg-slate-900/95 border-b border-slate-800 px-3 sm:px-5 flex items-center justify-between gap-2 shrink-0 z-20">
+        <div class="flex items-center gap-2 sm:gap-3 min-w-0">
+            <span class="px-2 py-0.5 rounded bg-red-950/80 border border-red-700/60 text-red-400 text-xs font-extrabold tracking-wider shrink-0">LUCID</span>
+            <h1 id="room-title" class="text-sm sm:text-base font-bold text-slate-100 truncate">4층 격리 병실 404호</h1>
+            <span id="floor-badge" class="hidden sm:inline-block px-2 py-0.5 rounded bg-slate-800 text-slate-300 text-xs font-medium">4F</span>
+        </div>
+
+        <div class="flex items-center gap-3 sm:gap-4 shrink-0">
+            <div class="flex items-center gap-1.5" title="정신력 (0이 되면 사망)">
+                <span class="text-xs text-slate-400 hidden md:inline">정신력</span>
+                <div class="w-16 sm:w-24 h-2.5 bg-slate-800 rounded-full overflow-hidden border border-slate-700">
+                    <div id="bar-sanity" class="h-full bg-emerald-500 transition-all duration-200" style="width: 100%"></div>
+                </div>
+                <span id="val-sanity" class="text-xs font-mono font-bold text-emerald-400 w-7 text-right">100</span>
+            </div>
+
+            <div class="flex items-center gap-1.5" title="위험도 (괴물 근접도)">
+                <span class="text-xs text-slate-400 hidden md:inline">위험도</span>
+                <div class="w-16 sm:w-24 h-2.5 bg-slate-800 rounded-full overflow-hidden border border-slate-700">
+                    <div id="bar-danger" class="h-full bg-red-500 transition-all duration-200" style="width: 5%"></div>
+                </div>
+                <span id="val-danger" class="text-xs font-mono font-bold text-red-400 w-7 text-right">5</span>
+            </div>
+
+            <div class="hidden lg:flex items-center gap-1.5" title="스태미나 (Shift 달리기)">
+                <span class="text-xs text-slate-400">체력</span>
+                <div class="w-20 h-2.5 bg-slate-800 rounded-full overflow-hidden border border-slate-700">
+                    <div id="bar-stamina" class="h-full bg-amber-400 transition-all duration-100" style="width: 100%"></div>
+                </div>
+            </div>
+
+            <button id="btn-uv" onclick="window.toggleUV()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-300 flex items-center gap-1.5 transition cursor-pointer">
+                <span>🔦 UV</span>
+                <span id="val-uv" class="font-mono text-purple-400">100%</span>
+            </button>
+
+            <button onclick="window.resetGame()" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-300 transition cursor-pointer" title="새로 시작 (퍼즐 정답 무작위 재설정)">
+                ↻ 재시작
+            </button>
+        </div>
+    </header>
+
+    <!-- 메인 플레이 영역 -->
+    <main class="flex-1 flex flex-col md:flex-row overflow-hidden relative">
+        <!-- 좌측/중앙 2D & 3D 뷰포트 -->
+        <div id="viewport-wrapper" class="flex-1 relative bg-black flex items-center justify-center overflow-hidden">
+            <canvas id="gameCanvas" width="900" height="600" class="w-full h-full max-w-[1050px] max-h-[700px] object-contain"></canvas>
+
+            <!-- 캐비닛 · 쓰레기통 은신 3D 틈새 시점 컨테이너 -->
+            <div id="three-hide-overlay" class="hidden absolute inset-0 z-20 bg-black flex flex-col justify-between">
+                <div id="three-container" class="absolute inset-0 w-full h-full"></div>
+                <div id="hide-slit-mask" class="absolute inset-0 pointer-events-none"></div>
+
+                <div class="relative z-10 p-4 flex items-center justify-between bg-gradient-to-b from-black/90 to-transparent">
+                    <div class="flex items-center gap-2">
+                        <span class="w-2.5 h-2.5 rounded-full bg-red-500 animate-ping"></span>
+                        <span id="hide-location-label" class="text-sm font-bold text-amber-300 tracking-wide">3D 은신 틈새 시점 — 숨을 죽이고 있습니다...</span>
+                    </div>
+                    <div id="hide-monster-alert" class="px-3 py-1 rounded-full bg-red-950/90 border border-red-600/70 text-xs font-bold text-red-300">
+                        주변 정찰 감지 중
+                    </div>
+                </div>
+
+                <div class="relative z-10 p-4 flex flex-col items-center gap-2 bg-gradient-to-t from-black/95 to-transparent">
+                    <p class="text-xs text-slate-300 text-center">괴물이 틈새 시야에서 멀어졌을 때 나가세요. (2D 맵의 괴물 위치와 실시간 연동됩니다)</p>
+                    <button onclick="window.exitHideout()" class="px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-500 text-slate-950 font-extrabold text-sm shadow-lg transition cursor-pointer">
+                        🚪 은신처에서 나오기 [E]
+                    </button>
+                </div>
+            </div>
+
+            <!-- 상단 알림 배너 -->
+            <div id="event-banner" class="hidden absolute top-4 left-1/2 -translate-x-1/2 z-30 px-4 py-2 rounded-xl bg-slate-900/95 border border-cyan-500/60 text-cyan-200 text-xs sm:text-sm font-semibold shadow-2xl max-w-[90%] text-center"></div>
+
+            <!-- 하단 상호작용 힌트 & 모바일 조작 -->
+            <div class="absolute bottom-3 left-3 right-3 z-10 flex items-end justify-between pointer-events-none">
+                <div id="interact-prompt" class="hidden px-3.5 py-2 rounded-xl bg-slate-900/90 border border-amber-400/70 text-amber-200 text-xs sm:text-sm font-bold shadow-lg">
+                    [E] 상호작용
+                </div>
+                <div class="ml-auto pointer-events-auto flex md:hidden gap-1.5">
+                    <button onclick="window.triggerInteract()" class="px-3 py-2 rounded-lg bg-amber-500 text-slate-950 font-bold text-xs shadow">상호작용(E)</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- 우측 인벤토리 & 단서 패널 -->
+        <aside class="w-full md:w-72 lg:w-80 h-48 md:h-full bg-slate-900/95 border-t md:border-t-0 md:border-l border-slate-800 flex flex-col shrink-0 z-20">
+            <div class="p-3 border-b border-slate-800 flex items-center justify-between">
+                <span class="text-xs font-bold uppercase tracking-wider text-slate-400">소지품 & 수집 단서</span>
+                <span id="inv-count" class="text-xs font-mono text-slate-500">0개</span>
+            </div>
+            <div id="inventory-list" class="flex-1 overflow-y-auto p-2.5 space-y-2"></div>
+            <div class="p-2.5 border-t border-slate-800 bg-slate-950/60 text-[11px] text-slate-400 leading-relaxed">
+                <span class="text-cyan-400 font-semibold">💡 생존 팁:</span> 각 층의 반짝이는 단서(✨)나 UV 벽면 암구호를 먼저 확인해야 퍼즐을 풀 수 있습니다.
+            </div>
+        </aside>
+    </main>
+
+    <!-- 퍼즐 / 단서 모달 -->
+    <div id="modal-overlay" class="hidden fixed inset-0 z-40 bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-slate-900 border border-slate-700 rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-2xl">
+            <div class="flex items-center justify-between border-b border-slate-800 pb-3 mb-4">
+                <h2 id="modal-title" class="text-base sm:text-lg font-extrabold text-cyan-300">퍼즐</h2>
+                <button onclick="window.closeModal()" class="text-slate-400 hover:text-white text-lg font-bold px-2 cursor-pointer">✕</button>
+            </div>
+            <div id="modal-body" class="text-sm text-slate-200 space-y-4"></div>
+        </div>
+    </div>
+
+    <!-- 사망 / 탈출 엔딩 모달 -->
+    <div id="end-modal" class="hidden fixed inset-0 z-50 bg-black/95 flex items-center justify-center p-4">
+        <div class="max-w-md w-full bg-slate-900 border border-red-800/80 rounded-2xl p-6 text-center shadow-2xl">
+            <h2 id="end-title" class="text-2xl sm:text-3xl font-black text-red-500 mb-2">사망</h2>
+            <p id="end-desc" class="text-sm text-slate-300 mb-6 leading-relaxed">어둠 속에서 정신을 잃었습니다.</p>
+            <button onclick="window.resetGame()" class="w-full py-3 rounded-xl bg-red-600 hover:bg-red-500 text-white font-extrabold text-sm transition cursor-pointer">
+                ↻ 새로운 실험 회차 시작 (퍼즐 정답 재설정)
+            </button>
+        </div>
+    </div>
+
+    <script>
+        /* ============================================================================
+           1. 전역 상태(state) 및 무작위 퍼즐 정답 생성 시스템
+           ============================================================================ */
+        let state = {
+            started: false,
+            gameOver: false,
+            devouring: false,
+            room: 'floor4_404',
+            floor: 4,
+            sanity: 100,
+            danger: 5,
+            stamina: 100,
+            uvOn: false,
+            uvBattery: 100,
+            hidingIn: null,
+            inventory: [],
+            searchedFurniture: {},
+            furnitureLootMap: {},
+            flags: {
+                hasRoom404Key: false,
+                door404Unlocked: false,
+                ward404Solved: false,
+                desk4FUnlocked: false,
+                hasFloor4Key: false,
+                door4FUnlocked: false,
+                valve3FSolved: false,
+                fuseBoxOpen: false,
+                tile3FSolved: false,
+                hasFloor3Key: false,
+                door3FUnlocked: false,
+                doc1Collected: false,
+                xrayChecked: false,
+                circuit2FSolved: false,
+                centrifugeDone: false,
+                hasFloor2Key: false,
+                door2FUnlocked: false,
+                directorCrestSolved: false,
+                statueSolved: false,
+                boilerSolved: false,
+                doc2Collected: false,
+                doc3Collected: false,
+                hasFloor1Key: false,
+                door1FUnlocked: false,
+                labGateOpen: false
+            },
+            // 매 판 무작위로 생성되는 퍼즐 정답
+            solutions: {
+                ward404Code: [4, 0, 4, 9],
+                ward404ClueA: 2,
+                ward404ClueB: 2,
+                desk4FCode: [1, 9, 9, 8],
+                valve3FTarget: 14,
+                circuit2FTarget: [true, false, true, true, false, true],
+                centrifugeTarget: [4, 7, 2],
+                crestTarget: ['👁️', '🩸', '🗝️', '🕯️'],
+                statueTarget: [2, 3, 0, 1], // 남(2) -> 서(3) -> 북(0) -> 동(1)
+                freqTarget: 64,
+                phaseTarget: 180,
+                boilerPressureTarget: 65,
+                boilerTempTarget: 85
+            },
+            // 플레이어 현재 입력 상태
+            ward404Digits: [0, 0, 0, 0],
+            deskCodeDigits: [0, 0, 0, 0],
+            valveLevels: [2, 5, 1],
+            tile4x4Rotations: Array(16).fill(0),
+            circuitSwitches: [false, false, false, false, false, false],
+            chemValues: [1, 1, 1],
+            directorCrestInput: [],
+            statueAngles: [0, 0, 0, 0],
+            freqValue: 40,
+            phaseValue: 0,
+            boilerPressure: 40,
+            boilerTemp: 45,
+            activeMonsters: [],
+            poisonClouds: [],
+            screamEffectTimer: 0,
+            darknessEffectTimer: 0
+        };
+
+        const SYMBOLS_POOL = ['👁️', '🩸', '🗝️', '🕯️', '⚖️', '💀'];
+        const DIR_NAMES = ['북(↑)', '동(→)', '남(↓)', '서(←)'];
+
+        function randomizePuzzleSolutions() {
+            const randInt = (min, max) => Math.floor(Math.random() * (max - min + 1)) + min;
+
+            // 1) 4층 404호 침상 4자리 암호
+            const a = randInt(2, 8);
+            const b = randInt(1, 7);
+            const c = randInt(3, 9);
+            const d = (a + b) % 10;
+            state.solutions.ward404ClueA = a;
+            state.solutions.ward404ClueB = b;
+            state.solutions.ward404Code = [a, b, c, d];
+
+            // 2) 4층 간호사 데스크 4자리
+            state.solutions.desk4FCode = [randInt(1, 9), randInt(0, 9), randInt(0, 9), randInt(1, 9)];
+
+            // 3) 3층 밸브 목표 합계 (9~18)
+            state.solutions.valve3FTarget = randInt(9, 18);
+
+            // 4) 3층 4x4 문장 타일 퍼즐 (십자 연동 섞기)
+            state.tile4x4Rotations = Array(16).fill(0);
+            for (let k = 0; k < 7; k++) {
+                const pick = randInt(0, 15);
+                applyTileCrossRotate(pick, false);
+            }
+            if (state.tile4x4Rotations.every(r => r % 360 === 0)) {
+                applyTileCrossRotate(5, false);
+            }
+
+            // 5) 2층 생체 전기 6스위치 패턴
+            state.solutions.circuit2FTarget = Array.from({ length: 6 }, () => Math.random() > 0.45);
+            if (!state.solutions.circuit2FTarget.includes(true)) state.solutions.circuit2FTarget[1] = true;
+
+            // 6) 2층 원심분리기 시약 3종 비율
+            state.solutions.centrifugeTarget = [randInt(2, 8), randInt(2, 8), randInt(2, 8)];
+
+            // 7) 2층 원장실 연금술 문양 4순열
+            const shuffledSyms = [...SYMBOLS_POOL].sort(() => Math.random() - 0.5);
+            state.solutions.crestTarget = shuffledSyms.slice(0, 4);
+
+            // 8) 2층 원장실 네 방위 석상 목표 방위
+            state.solutions.statueTarget = [randInt(0, 3), randInt(0, 3), randInt(0, 3), randInt(0, 3)];
+            state.statueAngles = [0, 0, 0, 0];
+
+            // 9) 1층 오실로스코프 주파수 + 위상
+            state.solutions.freqTarget = randInt(35, 95);
+            const phases = [45, 90, 135, 180, 225, 270, 315];
+            state.solutions.phaseTarget = phases[randInt(0, phases.length - 1)];
+
+            // 10) 지하 1층 보일러 압력 & 온도
+            state.solutions.boilerPressureTarget = randInt(55, 85);
+            state.solutions.boilerTempTarget = randInt(70, 95);
+        }
+
+        function applyTileCrossRotate(idx, playSound = true) {
+            const r = Math.floor(idx / 4);
+            const c = idx % 4;
+            const targets = [[r, c], [r - 1, c], [r + 1, c], [r, c - 1], [r, c + 1]];
+            targets.forEach(([nr, nc]) => {
+                if (nr >= 0 && nr < 4 && nc >= 0 && nc < 4) {
+                    const i = nr * 4 + nc;
+                    state.tile4x4Rotations[i] = (state.tile4x4Rotations[i] + 90) % 360;
+                }
+            });
+            if (playSound && typeof audio !== 'undefined') audio.playClick();
+        }
+
+        /* ============================================================================
+           2. Web Audio 효과음 엔진
+           ============================================================================ */
+        const audio = {
+            ctx: null,
+            init() {
+                if (!this.ctx) {
+                    const AC = window.AudioContext || window.webkitAudioContext;
+                    if (AC) this.ctx = new AC();
+                }
+                if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume();
+            },
+            playTone(freq, type, dur, vol = 0.12) {
+                try {
+                    this.init();
+                    if (!this.ctx) return;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = type;
+                    osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+                    gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+                    gain.gain.exponentialRampToValueAtTime(0.001, this.ctx.currentTime + dur);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start();
+                    osc.stop(this.ctx.currentTime + dur);
+                } catch (e) {}
+            },
+            playClick() { this.playTone(520, 'triangle', 0.08, 0.1); },
+            playSuccess() {
+                this.playTone(523.25, 'sine', 0.14, 0.15);
+                setTimeout(() => this.playTone(659.25, 'sine', 0.16, 0.15), 90);
+                setTimeout(() => this.playTone(783.99, 'sine', 0.25, 0.16), 180);
+            },
+            playScare() {
+                this.playTone(110, 'sawtooth', 0.55, 0.25);
+                setTimeout(() => this.playTone(78, 'square', 0.65, 0.28), 80);
+            }
+        };
+
+        /* ============================================================================
+           3. 아이템 데이터베이스 & 무작위 배치
+           ============================================================================ */
+        const ITEMS_DB = {
+            room404_key: { name: '404호 병실 황동 열쇠', desc: '404호 철제 출입문을 여는 낡은 열쇠입니다.', usable: false, icon: '🗝️' },
+            uv_light: { name: 'UV 자외선 손전등', desc: '벽면의 보이지 않는 혈흔 암구호를 비춥니다.', usable: true, icon: '🔦' },
+            sedative: { name: '신경 안정제 주사기', desc: '사용 시 공포로 흔들리는 정신력을 +35 회복합니다.', usable: true, icon: '💉' },
+            floor4_exit_key: { name: '4층 비상계단 마스터키', desc: '4층 복도 남쪽 비상계단 철문을 여는 열쇠입니다.', usable: false, icon: '🔑' },
+            battery_pack: { name: '고용량 리튬 배터리', desc: 'UV 손전등 배터리를 100% 충전합니다.', usable: true, icon: '🔋' },
+            floor3_exit_key: { name: '3층 격리구역 보안키', desc: '3층에서 2층 연구실로 내려가는 계단 잠금을 해제합니다.', usable: false, icon: '🔑' },
+            sonic_emitter: { name: '초음파 교란기', desc: '사용 시 3층 청각 추적자(04호)를 6초간 기절시킵니다.', usable: true, icon: '📡' },
+            doc_1: { name: '기밀 실험 일지 #01', desc: '피실험체 04호·02호의 생체 변이 기록이 담긴 기밀 문서입니다.', usable: false, icon: '📄' },
+            adrenaline: { name: '아드레날린 앰플', desc: '체력(스태미나) 100% 회복 및 정신력 +20 회복.', usable: true, icon: '🧪' },
+            floor2_exit_key: { name: '2층 중앙 연구동 출입키', desc: '1층 중앙 통제실로 내려가는 보안 계단을 엽니다.', usable: false, icon: '🔑' },
+            ethanol_spray: { name: '고농도 에탄올 분무기', desc: '사용 시 2층 독성 간호사(02호)의 포자를 중화하고 6초간 경직시킵니다.', usable: true, icon: '🧴' },
+            doc_2: { name: '원장 비밀 연구록 #02', desc: '루시드 프로젝트의 핵심 혈청 공식이 기록되어 있습니다.', usable: false, icon: '📕' },
+            floor1_exit_key: { name: '1층 정문 최종 탈출 카드키', desc: '병원 1층 정문 격벽을 완전히 개방하는 최종 마스터 카드입니다.', usable: false, icon: '💳' },
+            flash_grenade: { name: '마그네슘 섬광탄', desc: '사용 시 모든 괴물(특히 01호)의 시야를 6초간 마비시킵니다.', usable: true, icon: '💥' },
+            doc_3: { name: '소각장 폐기 보고서 #03', desc: '최종 백신 및 시설 폐쇄 승인 서류입니다.', usable: false, icon: '📑' }
+        };
+
+        function randomizeLootPlacement() {
+            state.searchedFurniture = {};
+            state.furnitureLootMap = {};
+            const shuffle = (arr) => [...arr].sort(() => Math.random() - 0.5);
+
+            const f4_404 = shuffle(['f4_bed', 'f4_drawer', 'f4_cart']);
+            state.furnitureLootMap[f4_404[0]] = 'room404_key';
+            state.furnitureLootMap[f4_404[1]] = 'uv_light';
+            state.furnitureLootMap[f4_404[2]] = 'sedative';
+
+            const f4_cor = shuffle(['f4c_desk', 'f4c_bench1', 'f4c_bench2']);
+            state.furnitureLootMap[f4_cor[0]] = 'floor4_exit_key';
+            state.furnitureLootMap[f4_cor[1]] = 'battery_pack';
+
+            const f3_ward = shuffle(['f3_bed1', 'f3_bed2', 'f3_drawer']);
+            state.furnitureLootMap[f3_ward[0]] = 'floor3_exit_key';
+            state.furnitureLootMap[f3_ward[1]] = 'sonic_emitter';
+
+            const f3_fuse = shuffle(['f3_shelf', 'f3_table']);
+            state.furnitureLootMap[f3_fuse[0]] = 'doc_1';
+            state.furnitureLootMap[f3_fuse[1]] = 'adrenaline';
+
+            const f2_lab = shuffle(['f2_shelf1', 'f2_shelf2', 'f2_table']);
+            state.furnitureLootMap[f2_lab[0]] = 'floor2_exit_key';
+            state.furnitureLootMap[f2_lab[1]] = 'ethanol_spray';
+
+            const f2_dir = shuffle(['f2d_desk', 'f2d_bookshelf', 'f2d_sofa']);
+            state.furnitureLootMap[f2_dir[0]] = 'doc_2';
+            state.furnitureLootMap[f2_dir[1]] = 'sedative';
+
+            const f1_exit = shuffle(['f1_table', 'f1_shelf', 'f1_bench']);
+            state.furnitureLootMap[f1_exit[0]] = 'floor1_exit_key';
+            state.furnitureLootMap[f1_exit[1]] = 'flash_grenade';
+            state.furnitureLootMap[f1_exit[2]] = 'battery_pack';
+
+            const f1_inc = shuffle(['f1i_furnace', 'f1i_cart', 'f1i_table']);
+            state.furnitureLootMap[f1_inc[0]] = 'doc_3';
+            state.furnitureLootMap[f1_inc[1]] = 'adrenaline';
+        }
+
+        /* ============================================================================
+           4. 방(Room) & 가구 & 단서(겹치지 않는 좌표 배치) 데이터
+           ============================================================================ */
+        const ROOMS = {
+            floor4_404: {
+                title: '4층 격리 병실 404호',
+                floor: 4,
+                bg: '#0b101b',
+                wallColor: '#1e293b',
+                furniture: [
+                    { id: 'f4_bed', type: 'bed', label: '환자용 철제 침대 (잠금 수납함)', x: 130, y: 120, w: 120, h: 68, solid: true, searchable: true, requiresPuzzle: () => !state.flags.ward404Solved, lockHint: '침대 하단 4자리 암호 잠금장치를 먼저 풀어야 합니다.' },
+                    { id: 'f4_drawer', type: 'drawer', label: '녹슨 철제 서랍장', x: 130, y: 410, w: 85, h: 55, solid: true, searchable: true },
+                    { id: 'f4_cart', type: 'cart', label: '의료 기구 카트', x: 640, y: 125, w: 85, h: 55, solid: true, searchable: true },
+                    { id: 'f4_cabinet', type: 'cabinet', label: '이중 철제 캐비닛 (은신 가능)', x: 690, y: 390, w: 68, h: 85, solid: true, hideable: true }
+                ],
+                interactables: [
+                    { id: 'puz_404_lock', type: 'puzzle', label: '404호 침상 4자리 암호장치', x: 285, y: 125, w: 46, h: 46, action: () => openWard404Modal() },
+                    { id: 'clue_404_chart', type: 'clue', label: '✨ 구겨진 환자 기록표', x: 430, y: 230, w: 32, h: 32, action: () => showClueModal('404호 환자 기록표', `기록표 뒷면에 붉은 잉크로 수식이 적혀 있습니다:<br/><br/>• 첫째 자리 = <b class="text-cyan-300">${state.solutions.ward404ClueA}</b><br/>• 둘째 자리 = <b class="text-cyan-300">${state.solutions.ward404ClueB}</b><br/>• 셋째 자리 = <b class="text-cyan-300">${state.solutions.ward404Code[2]}</b><br/>• 넷째 자리 = (첫째 + 둘째)의 일의 자리 숫자`) },
+                    { id: 'uv_404_wall', type: 'uv_mark', label: 'UV 벽면 혈흔 표식', x: 520, y: 95, w: 80, h: 24, uvText: () => `CODE: ${state.solutions.ward404Code.join('-')}` }
+                ],
+                doors: [
+                    { id: 'door_404_out', x: 796, y: 255, w: 24, h: 90, open: () => state.flags.door404Unlocked, locked: () => !state.flags.door404Unlocked, lockMsg: '404호 출입문이 잠겨 있습니다. 침상 암호를 풀고 열쇠를 찾으세요.', onUnlock: () => { if (hasItem('room404_key')) { state.flags.door404Unlocked = true; showBanner('404호 병실 열쇠로 문을 열었습니다!', 'emerald'); } }, onEnter: () => goToRoom('floor4_corridor', { x: 130, y: 300 }) }
+                ]
+            },
+            floor4_corridor: {
+                title: '4층 중앙 격리 복도',
+                floor: 4,
+                bg: '#090d16',
+                wallColor: '#1e293b',
+                furniture: [
+                    { id: 'f4c_desk', type: 'desk', label: '간호사 스테이션 데스크 (보안 서랍)', x: 390, y: 120, w: 150, h: 65, solid: true, searchable: true, requiresPuzzle: () => !state.flags.desk4FUnlocked, lockHint: '데스크 중앙 4자리 보안 키패드를 해제해야 서랍이 열립니다.' },
+                    { id: 'f4c_bench1', type: 'bench', label: '대기실 철제 벤치 A', x: 160, y: 430, w: 120, h: 48, solid: true, searchable: true },
+                    { id: 'f4c_bench2', type: 'bench', label: '대기실 철제 벤치 B', x: 580, y: 430, w: 120, h: 48, solid: true, searchable: true },
+                    { id: 'f4c_bin', type: 'bin', label: '대형 의료 폐기물통 (은신 가능)', x: 720, y: 130, w: 56, h: 56, solid: true, hideable: true }
+                ],
+                interactables: [
+                    { id: 'puz_4f_desk', type: 'puzzle', label: '간호사 데스크 4자리 키패드', x: 575, y: 125, w: 46, h: 46, action: () => openDesk4FModal() },
+                    { id: 'clue_4f_board', type: 'clue', label: '✨ 당직 간호사 인수인계 메모', x: 250, y: 260, w: 32, h: 32, action: () => showClueModal('당직 간호사 메모', `스테이션 보안키패드 비밀번호 변경 안내:<br/><br/>이번 주 비상 코드: <b class="text-amber-300 text-lg font-mono">${state.solutions.desk4FCode.join(' - ')}</b>`) },
+                    { id: 'uv_4f_wall', type: 'uv_mark', label: 'UV 벽면 각인', x: 380, y: 95, w: 90, h: 24, uvText: () => `DESK: ${state.solutions.desk4FCode.join('')}` }
+                ],
+                doors: [
+                    { id: 'door_4c_404', x: 80, y: 255, w: 24, h: 90, open: () => true, locked: () => false, onEnter: () => goToRoom('floor4_404', { x: 740, y: 300 }) },
+                    { id: 'door_4c_down', x: 796, y: 255, w: 24, h: 90, open: () => state.flags.door4FUnlocked, locked: () => !state.flags.door4FUnlocked, lockMsg: '4층 비상계단 철문이 잠겨 있습니다. 4층 비상계단 마스터키가 필요합니다.', onUnlock: () => { if (hasItem('floor4_exit_key')) { state.flags.door4FUnlocked = true; showBanner('4층 비상계단 문을 열고 3층으로 내려갑니다!', 'emerald'); } }, onEnter: () => goToRoom('floor3_ward', { x: 130, y: 300 }) }
+                ]
+            },
+            floor3_ward: {
+                title: '3층 특수 격리 병동',
+                floor: 3,
+                bg: '#0c0a14',
+                wallColor: '#271e38',
+                furniture: [
+                    { id: 'f3_bed1', type: 'bed', label: '격리 병상 A (봉인 보관함)', x: 140, y: 120, w: 120, h: 68, solid: true, searchable: true, requiresPuzzle: () => !state.flags.tile3FSolved, lockHint: '중앙 연구소 문장 4×4 타일 퍼즐을 풀어야 봉인이 해제됩니다.' },
+                    { id: 'f3_bed2', type: 'bed', label: '격리 병상 B', x: 140, y: 410, w: 120, h: 68, solid: true, searchable: true },
+                    { id: 'f3_drawer', type: 'drawer', label: '약제 보관 서랍장', x: 630, y: 410, w: 85, h: 55, solid: true, searchable: true },
+                    { id: 'f3_cab', type: 'cabinet', label: '방호복 캐비닛 (은신 가능)', x: 690, y: 125, w: 68, h: 85, solid: true, hideable: true }
+                ],
+                interactables: [
+                    { id: 'puz_3f_tile', type: 'puzzle', label: '연구소 문장 4×4 타일 퍼즐', x: 430, y: 265, w: 50, h: 50, action: () => openTile4x4Modal() },
+                    { id: 'clue_3f_note', type: 'clue', label: '✨ 타일 퍼즐 조작 지침서', x: 310, y: 165, w: 32, h: 32, action: () => showClueModal('타일 퍼즐 조작 지침서', '문양 타일을 누르면 <b>해당 타일과 상·하·좌·우 인접 타일이 함께 90° 회전</b>합니다.<br/>16개의 문양을 모두 정방향(0°)으로 정렬하면 병상 A의 봉인이 풀립니다.') }
+                ],
+                doors: [
+                    { id: 'door_3w_up', x: 80, y: 255, w: 24, h: 90, open: () => true, locked: () => false, onEnter: () => goToRoom('floor4_corridor', { x: 740, y: 300 }) },
+                    { id: 'door_3w_fuse', x: 415, y: 80, w: 80, h: 24, open: () => true, locked: () => false, onEnter: () => goToRoom('floor3_fuse', { x: 450, y: 470 }) },
+                    { id: 'door_3w_down', x: 796, y: 255, w: 24, h: 90, open: () => state.flags.door3FUnlocked, locked: () => !state.flags.door3FUnlocked, lockMsg: '3층 보안 계단이 잠겨 있습니다. 3층 격리구역 보안키가 필요합니다.', onUnlock: () => { if (hasItem('floor3_exit_key')) { state.flags.door3FUnlocked = true; showBanner('3층 보안 계단을 열고 2층 연구실로 진입합니다!', 'emerald'); } }, onEnter: () => goToRoom('floor2_lab', { x: 130, y: 300 }) }
+                ]
+            },
+            floor3_fuse: {
+                title: '3층 증기 동력 제어실',
+                floor: 3,
+                bg: '#100c14',
+                wallColor: '#2e2236',
+                furniture: [
+                    { id: 'f3_shelf', type: 'shelf', label: '고압 배관 부품 선반 (밸브 잠금)', x: 150, y: 130, w: 130, h: 55, solid: true, searchable: true, requiresPuzzle: () => !state.flags.valve3FSolved, lockHint: '증기 압력 밸브 목표 수치를 맞춰야 선반 잠금이 풀립니다.' },
+                    { id: 'f3_table', type: 'desk', label: '동력실 작업대', x: 580, y: 390, w: 140, h: 65, solid: true, searchable: true },
+                    { id: 'f3_bin', type: 'bin', label: '대형 폐기물 드럼통 (은신 가능)', x: 700, y: 135, w: 56, h: 56, solid: true, hideable: true }
+                ],
+                interactables: [
+                    { id: 'puz_3f_valve', type: 'puzzle', label: '3연속 증기 압력 밸브', x: 430, y: 140, w: 50, h: 50, action: () => openValve3FModal() },
+                    { id: 'clue_3f_gauge', type: 'clue', label: '✨ 안전 압력 지침표', x: 300, y: 320, w: 32, h: 32, action: () => showClueModal('동력실 안전 압력 지침표', `세 개의 증기 밸브 합계 압력을 정확히 <b class="text-cyan-300 text-lg">${state.solutions.valve3FTarget} BAR</b>로 맞추십시오.<br/>(각 밸브는 1 ~ 7 BAR까지 조절 가능)`) }
+                ],
+                doors: [
+                    { id: 'door_3f_back', x: 415, y: 506, w: 80, h: 24, open: () => true, locked: () => false, onEnter: () => goToRoom('floor3_ward', { x: 450, y: 135 }) }
+                ]
+            },
+            floor2_lab: {
+                title: '2층 생체 혈청 연구실',
+                floor: 2,
+                bg: '#081214',
+                wallColor: '#163036',
+                furniture: [
+                    { id: 'f2_shelf1', type: 'shelf', label: '시약 보관 선반 A (배전반 잠금)', x: 150, y: 120, w: 135, h: 55, solid: true, searchable: true, requiresPuzzle: () => !state.flags.circuit2FSolved, lockHint: '6채널 생체 전기 회로 배전반을 먼저 해결해야 합니다.' },
+                    { id: 'f2_shelf2', type: 'shelf', label: '원심분리 시료함 (원심분리기 잠금)', x: 580, y: 120, w: 135, h: 55, solid: true, searchable: true, requiresPuzzle: () => !state.flags.centrifugeDone, lockHint: '혈청 원심분리기 시약 배합을 완료해야 합니다.' },
+                    { id: 'f2_table', type: 'desk', label: '중앙 분석 테이블', x: 370, y: 395, w: 150, h: 65, solid: true, searchable: true },
+                    { id: 'f2_cab', type: 'cabinet', label: '멸균 시약 캐비닛 (은신 가능)', x: 700, y: 380, w: 68, h: 85, solid: true, hideable: true }
+                ],
+                interactables: [
+                    { id: 'puz_2f_circuit', type: 'puzzle', label: '6채널 생체 전기 배전반', x: 230, y: 230, w: 48, h: 48, action: () => openCircuit2FModal() },
+                    { id: 'puz_2f_centrifuge', type: 'puzzle', label: '혈청 원심분리기', x: 620, y: 230, w: 48, h: 48, action: () => openCentrifugeModal() },
+                    { id: 'clue_2f_wire', type: 'clue', label: '✨ 배선 및 시약 배합 도면', x: 435, y: 245, w: 32, h: 32, action: () => showClueModal('2층 연구실 배선 & 시약 도면', `1) <b>6채널 배전반 ON 스위치 번호:</b><br/><span class="text-cyan-300 font-mono text-base">${state.solutions.circuit2FTarget.map((v, i) => v ? `[#${i + 1} ON]` : `[#${i + 1} OFF]`).join(' ')}</span><br/><br/>2) <b>혈청 원심분리 시약 비율 (A : B : C):</b><br/><span class="text-emerald-300 font-mono text-lg">${state.solutions.centrifugeTarget.join(' : ')}</span>`) }
+                ],
+                doors: [
+                    { id: 'door_2l_up', x: 80, y: 255, w: 24, h: 90, open: () => true, locked: () => false, onEnter: () => goToRoom('floor3_ward', { x: 740, y: 300 }) },
+                    { id: 'door_2l_dir', x: 415, y: 80, w: 80, h: 24, open: () => true, locked: () => false, onEnter: () => goToRoom('floor2_director', { x: 450, y: 470 }) },
+                    { id: 'door_2l_down', x: 796, y: 255, w: 24, h: 90, open: () => state.flags.door2FUnlocked, locked: () => !state.flags.door2FUnlocked, lockMsg: '1층으로 향하는 중앙 연구동 문이 잠겨 있습니다. 2층 출입키가 필요합니다.', onUnlock: () => { if (hasItem('floor2_exit_key')) { state.flags.door2FUnlocked = true; showBanner('2층 중앙 연구동 출입키로 1층 통제실 경로를 열었습니다!', 'emerald'); } }, onEnter: () => goToRoom('floor1_exit', { x: 130, y: 300 }) }
+                ]
+            },
+            floor2_director: {
+                title: '2층 원장실 비밀 서재',
+                floor: 2,
+                bg: '#130c0a',
+                wallColor: '#36211b',
+                furniture: [
+                    { id: 'f2d_desk', type: 'desk', label: '원장 집무실 마호가니 책상 (석상 봉인)', x: 375, y: 125, w: 150, h: 65, solid: true, searchable: true, requiresPuzzle: () => !state.flags.statueSolved, lockHint: '네 방위 수호 석상 퍼즐을 풀어야 책상 비밀함이 열립니다.' },
+                    { id: 'f2d_bookshelf', type: 'shelf', label: '고서적 비밀 책장 (문양 제단 잠금)', x: 140, y: 125, w: 135, h: 55, solid: true, searchable: true, requiresPuzzle: () => !state.flags.directorCrestSolved, lockHint: '연금술 4문양 제단 순서를 맞춰야 책장이 열립니다.' },
+                    { id: 'f2d_sofa', type: 'bench', label: '가죽 응접 소파', x: 600, y: 390, w: 130, h: 55, solid: true, searchable: true },
+                    { id: 'f2d_cab', type: 'cabinet', label: '고풍스러운 옷장 (은신 가능)', x: 140, y: 375, w: 68, h: 85, solid: true, hideable: true }
+                ],
+                interactables: [
+                    { id: 'puz_2d_statue', type: 'puzzle', label: '네 방위 수호 석상 제단', x: 580, y: 215, w: 50, h: 50, action: () => openStatuePuzzleModal() },
+                    { id: 'puz_2d_crest', type: 'puzzle', label: '연금술 4문양 제단', x: 270, y: 215, w: 50, h: 50, action: () => openCrestPuzzleModal() },
+                    { id: 'clue_2d_letter', type: 'clue', label: '✨ 원장의 비밀 서신', x: 435, y: 295, w: 32, h: 32, action: () => showClueModal('원장의 비밀 서신', `1) <b>네 석상의 올바른 시선 방위 (제1 ~ 제4 석상):</b><br/><span class="text-amber-300 font-bold text-base">${state.solutions.statueTarget.map((d, idx) => `제${idx + 1}석상: ${DIR_NAMES[d]}`).join(' / ')}</span><br/><span class="text-xs text-slate-400">(※ 한 석상을 돌리면 다음 번호 석상도 함께 90° 회전합니다)</span><br/><br/>2) <b>연금술 제단 입력 순서:</b><br/><span class="text-2xl">${state.solutions.crestTarget.join(' ➔ ')}</span>`) }
+                ],
+                doors: [
+                    { id: 'door_2d_back', x: 415, y: 506, w: 80, h: 24, open: () => true, locked: () => false, onEnter: () => goToRoom('floor2_lab', { x: 450, y: 135 }) }
+                ]
+            },
+            floor1_exit: {
+                title: '1층 중앙 통제실 & 정문 로비',
+                floor: 1,
+                bg: '#0d090b',
+                wallColor: '#331c24',
+                furniture: [
+                    { id: 'f1_table', type: 'desk', label: '중앙 보안 관제 콘솔 (주파수 잠금)', x: 375, y: 125, w: 150, h: 65, solid: true, searchable: true, requiresPuzzle: () => !state.flags.labGateOpen, lockHint: '오실로스코프 주파수·위상 동조 장치를 해제해야 콘솔이 열립니다.' },
+                    { id: 'f1_shelf', type: 'shelf', label: '비상 방호 장비함', x: 145, y: 125, w: 130, h: 55, solid: true, searchable: true },
+                    { id: 'f1_bench', type: 'bench', label: '로비 대기석', x: 145, y: 415, w: 125, h: 50, solid: true, searchable: true },
+                    { id: 'f1_cab', type: 'cabinet', label: '보안요원 사물함 (은신 가능)', x: 690, y: 130, w: 68, h: 85, solid: true, hideable: true }
+                ],
+                interactables: [
+                    { id: 'puz_1f_osc', type: 'puzzle', label: '정문 격벽 오실로스코프', x: 575, y: 215, w: 50, h: 50, action: () => openOscilloscopeModal() },
+                    { id: 'clue_1f_radio', type: 'clue', label: '✨ 비상 무전 교신 기록기', x: 320, y: 295, w: 32, h: 32, action: () => showClueModal('비상 무전 교신 기록', `정문 격벽 전자 잠금 해제를 위한 공명 파라미터:<br/><br/>• 목표 주파수: <b class="text-cyan-300 text-lg">${state.solutions.freqTarget} Hz</b><br/>• 목표 위상각: <b class="text-amber-300 text-lg">${state.solutions.phaseTarget}°</b>`) }
+                ],
+                doors: [
+                    { id: 'door_1f_up', x: 80, y: 255, w: 24, h: 90, open: () => true, locked: () => false, onEnter: () => goToRoom('floor2_lab', { x: 740, y: 300 }) },
+                    { id: 'door_1f_inc', x: 415, y: 506, w: 80, h: 24, open: () => true, locked: () => false, onEnter: () => goToRoom('floor1_incinerator', { x: 450, y: 135 }) },
+                    { id: 'door_1f_escape', x: 796, y: 245, w: 26, h: 110, open: () => state.flags.door1FUnlocked, locked: () => !state.flags.door1FUnlocked, lockMsg: '최종 정문 격벽입니다. 오실로스코프 해제 후 1층 정문 최종 탈출 카드키가 필요합니다.', onUnlock: () => {
+                        if (!state.flags.labGateOpen) { showBanner('먼저 오실로스코프 주파수·위상 동조를 완료해야 합니다!', 'red'); return; }
+                        if (hasItem('floor1_exit_key')) {
+                            state.flags.door1FUnlocked = true;
+                            triggerVictory();
+                        }
+                    }, onEnter: () => triggerVictory() }
+                ]
+            },
+            floor1_incinerator: {
+                title: '지하 1층 폐기물 소각장',
+                floor: -1,
+                bg: '#140907',
+                wallColor: '#3b1c14',
+                furniture: [
+                    { id: 'f1i_furnace', type: 'shelf', label: '소각로 기밀 문서 보관함 (보일러 잠금)', x: 150, y: 130, w: 135, h: 55, solid: true, searchable: true, requiresPuzzle: () => !state.flags.boilerSolved, lockHint: '고압 소각 보일러 압력과 온도를 목표치로 맞춰야 합니다.' },
+                    { id: 'f1i_cart', type: 'cart', label: '방호 폐기물 카트', x: 590, y: 390, w: 90, h: 55, solid: true, searchable: true },
+                    { id: 'f1i_table', type: 'desk', label: '소각장 제어 데스크', x: 150, y: 390, w: 140, h: 65, solid: true, searchable: true },
+                    { id: 'f1i_bin', type: 'bin', label: '내열 재처리 드럼통 (은신 가능)', x: 700, y: 135, w: 56, h: 56, solid: true, hideable: true }
+                ],
+                interactables: [
+                    { id: 'puz_b1_boiler', type: 'puzzle', label: '고압 소각 보일러 제어반', x: 430, y: 145, w: 50, h: 50, action: () => openBoilerModal() },
+                    { id: 'clue_b1_manual', type: 'clue', label: '✨ 소각장 운영 매뉴얼', x: 435, y: 310, w: 32, h: 32, action: () => showClueModal('소각장 운영 매뉴얼', `폐기물 완전 소각을 위한 보일러 설정값:<br/><br/>• 목표 압력: <b class="text-orange-300 text-lg">${state.solutions.boilerPressureTarget} PSI</b><br/>• 목표 온도: <b class="text-red-300 text-lg">${state.solutions.boilerTempTarget} °C</b>`) }
+                ],
+                doors: [
+                    { id: 'door_1i_back', x: 415, y: 80, w: 80, h: 24, open: () => true, locked: () => false, onEnter: () => goToRoom('floor1_exit', { x: 450, y: 470 }) }
+                ]
+            }
+        };
+
+        /* ============================================================================
+           5. 괴물 3종 데이터 (고유 모델링 & 특수 공격 패턴)
+           ============================================================================ */
+        const MONSTER_TYPES = {
+            subject04: {
+                id: 'subject04',
+                name: '피실험체 04호 (청각 추적자)',
+                floor: 3,
+                color: '#a855f7',
+                speed: 2.35,
+                abilityCooldown: 0,
+                stunTimer: 0
+            },
+            subject02: {
+                id: 'subject02',
+                name: '피실험체 02호 (독성 간호사)',
+                floor: 2,
+                color: '#22c55e',
+                speed: 2.15,
+                abilityCooldown: 0,
+                stunTimer: 0
+            },
+            subject01: {
+                id: 'subject01',
+                name: '피실험체 01호 (심연의 추적자)',
+                floor: 1,
+                color: '#ef4444',
+                speed: 2.6,
+                abilityCooldown: 0,
+                stunTimer: 0
+            }
+        };
+
+        function spawnMonstersForFloor(floor) {
+            state.activeMonsters = [];
+            state.poisonClouds = [];
+            if (floor === 3) {
+                state.activeMonsters.push({ ...MONSTER_TYPES.subject04, x: 680, y: 300, angle: Math.PI, patrolDir: 1 });
+            } else if (floor === 2) {
+                state.activeMonsters.push({ ...MONSTER_TYPES.subject02, x: 680, y: 300, angle: Math.PI, patrolDir: 1 });
+            } else if (floor === 1 || floor === -1) {
+                state.activeMonsters.push({ ...MONSTER_TYPES.subject01, x: 680, y: 300, angle: Math.PI, patrolDir: 1 });
+            }
+        }
+
+        /* ============================================================================
+           6. 플레이어, 입력 & 2D/3D 엔진
+           ============================================================================ */
+        const player = { x: 220, y: 300, r: 16, speed: 3.1, angle: 0 };
+        const keys = {};
+
+        window.addEventListener('keydown', (e) => {
+            keys[e.key.toLowerCase()] = true;
+            if (e.key.toLowerCase() === 'e') {
+                if (state.hidingIn) window.exitHideout();
+                else window.triggerInteract();
+            }
+        });
+        window.addEventListener('keyup', (e) => { keys[e.key.toLowerCase()] = false; });
+
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+
+        // 3D 은신 틈새 뷰 (Three.js)
+        let threeScene, threeCamera, threeRenderer, threeMonsterGroup;
+        function initThreeHideout() {
+            const container = document.getElementById('three-container');
+            if (!container || typeof THREE === 'undefined') return;
+            threeScene = new THREE.Scene();
+            threeScene.fog = new THREE.FogExp2(0x02040a, 0.08);
+            threeCamera = new THREE.PerspectiveCamera(65, container.clientWidth / Math.max(1, container.clientHeight), 0.1, 100);
+            threeCamera.position.set(0, 1.5, 0);
+
+            threeRenderer = new THREE.WebGLRenderer({ antialias: true });
+            threeRenderer.setSize(container.clientWidth || 800, container.clientHeight || 500);
+            container.innerHTML = '';
+            container.appendChild(threeRenderer.domElement);
+
+            const ambient = new THREE.AmbientLight(0x334155, 1.1);
+            threeScene.add(ambient);
+            const spot = new THREE.PointLight(0xdc2626, 2.2, 24);
+            spot.position.set(0, 4, -5);
+            threeScene.add(spot);
+
+            // 복도 바닥 & 기둥
+            const floorGeo = new THREE.PlaneGeometry(40, 40);
+            const floorMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.85 });
+            const floorMesh = new THREE.Mesh(floorGeo, floorMat);
+            floorMesh.rotation.x = -Math.PI / 2;
+            threeScene.add(floorMesh);
+
+            for (let i = -2; i <= 2; i++) {
+                const pillar = new THREE.Mesh(
+                    new THREE.BoxGeometry(0.9, 5, 0.9),
+                    new THREE.MeshStandardMaterial({ color: 0x1e293b })
+                );
+                pillar.position.set(i * 6, 2.5, -9);
+                threeScene.add(pillar);
+            }
+
+            threeMonsterGroup = new THREE.Group();
+            threeScene.add(threeMonsterGroup);
+        }
+
+        function rebuildThreeMonsterMesh(monsterType) {
+            if (!threeMonsterGroup || typeof THREE === 'undefined') return;
+            while (threeMonsterGroup.children.length > 0) {
+                threeMonsterGroup.remove(threeMonsterGroup.children[0]);
+            }
+
+            if (monsterType === 'subject04') {
+                // 04호: 음파 링 & 청각 뿔 모델
+                const body = new THREE.Mesh(
+                    new THREE.ConeGeometry(0.85, 2.7, 12),
+                    new THREE.MeshStandardMaterial({ color: 0x3b0764, emissive: 0x581c87, emissiveIntensity: 0.6 })
+                );
+                body.position.y = 1.35;
+                threeMonsterGroup.add(body);
+
+                const ring = new THREE.Mesh(
+                    new THREE.TorusGeometry(1.1, 0.08, 12, 32),
+                    new THREE.MeshBasicMaterial({ color: 0xc084fc })
+                );
+                ring.position.y = 2.1;
+                threeMonsterGroup.add(ring);
+            } else if (monsterType === 'subject02') {
+                // 02호: 독성 포자 오라 & 간호모/주사기 팔 모델
+                const body = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.55, 0.8, 2.5, 16),
+                    new THREE.MeshStandardMaterial({ color: 0x052e16, emissive: 0x15803d, emissiveIntensity: 0.6 })
+                );
+                body.position.y = 1.25;
+                threeMonsterGroup.add(body);
+
+                const syringe = new THREE.Mesh(
+                    new THREE.CylinderGeometry(0.08, 0.08, 1.5, 8),
+                    new THREE.MeshBasicMaterial({ color: 0x4ade80 })
+                );
+                syringe.rotation.z = Math.PI / 3;
+                syringe.position.set(0.85, 1.5, 0.3);
+                threeMonsterGroup.add(syringe);
+            } else {
+                // 01호: 다중 붉은 안구 & 거대 심연 촉수/뿔 모델
+                const body = new THREE.Mesh(
+                    new THREE.DodecahedronGeometry(1.15, 1),
+                    new THREE.MeshStandardMaterial({ color: 0x180404, emissive: 0x7f1d1d, emissiveIntensity: 0.8 })
+                );
+                body.position.y = 1.65;
+                threeMonsterGroup.add(body);
+
+                const eyePositions = [[-0.35, 1.85, 0.9], [0.35, 1.85, 0.9], [0, 2.25, 0.85]];
+                eyePositions.forEach(([ex, ey, ez]) => {
+                    const eye = new THREE.Mesh(
+                        new THREE.SphereGeometry(0.16, 12, 12),
+                        new THREE.MeshBasicMaterial({ color: 0xff1e1e })
+                    );
+                    eye.position.set(ex, ey, ez);
+                    threeMonsterGroup.add(eye);
+                });
+            }
+        }
+
+        function enterHideout(furniture) {
+            state.hidingIn = furniture;
+            const overlay = document.getElementById('three-hide-overlay');
+            const mask = document.getElementById('hide-slit-mask');
+            const label = document.getElementById('hide-location-label');
+            if (overlay) overlay.classList.remove('hidden');
+
+            if (furniture.type === 'bin') {
+                if (label) label.textContent = '🗑️ 폐기물통 뚜껑 틈새 시점 — 숨을 죽이고 있습니다...';
+                if (mask) mask.style.background = 'linear-gradient(180deg, rgba(0,0,0,0.97) 0%, rgba(0,0,0,0.94) 38%, rgba(0,0,0,0.12) 46%, rgba(0,0,0,0.12) 54%, rgba(0,0,0,0.94) 62%, rgba(0,0,0,0.97) 100%)';
+            } else {
+                if (label) label.textContent = '🚪 캐비닛 문틈 시점 — 바깥 복도를 엿보는 중...';
+                if (mask) mask.style.background = 'linear-gradient(90deg, rgba(0,0,0,0.97) 0%, rgba(0,0,0,0.94) 41%, rgba(0,0,0,0.1) 48%, rgba(0,0,0,0.1) 52%, rgba(0,0,0,0.94) 59%, rgba(0,0,0,0.97) 100%)';
+            }
+
+            if (!threeScene) initThreeHideout();
+            const m = state.activeMonsters[0];
+            rebuildThreeMonsterMesh(m ? m.id : 'subject01');
+            showBanner(`${furniture.label} 안에 몸을 숨겼습니다.`, 'amber');
+        }
+
+        window.exitHideout = function () {
+            state.hidingIn = null;
+            const overlay = document.getElementById('three-hide-overlay');
+            if (overlay) overlay.classList.add('hidden');
+            showBanner('은신처에서 조심스럽게 나왔습니다.', 'cyan');
+        };
+
+        /* ============================================================================
+           7. 인벤토리 / HUD / 모달 / 퍼즐 핸들러
+           ============================================================================ */
+        function hasItem(id) { return state.inventory.includes(id); }
+
+        function addItem(id) {
+            if (!ITEMS_DB[id] || hasItem(id)) return;
+            state.inventory.push(id);
+            audio.playSuccess();
+            showBanner(`획득: [${ITEMS_DB[id].icon} ${ITEMS_DB[id].name}]`, 'emerald');
+            updateInventoryUI();
+        }
+
+        function removeItem(id) {
+            const idx = state.inventory.indexOf(id);
+            if (idx > -1) {
+                state.inventory.splice(idx, 1);
+                updateInventoryUI();
+            }
+        }
+
+        window.useInventoryItem = function (id) {
+            const item = ITEMS_DB[id];
+            if (!item || !item.usable) return;
+
+            if (id === 'uv_light') {
+                window.toggleUV();
+                return;
+            }
+            if (id === 'sedative') {
+                state.sanity = Math.min(100, state.sanity + 35);
+                removeItem(id);
+                audio.playSuccess();
+                showBanner('신경 안정제를 투여해 정신력이 +35 회복되었습니다.', 'emerald');
+            } else if (id === 'battery_pack') {
+                state.uvBattery = 100;
+                removeItem(id);
+                audio.playSuccess();
+                showBanner('리튬 배터리를 교체해 UV 손전등 전력이 100%가 되었습니다.', 'emerald');
+            } else if (id === 'adrenaline') {
+                state.stamina = 100;
+                state.sanity = Math.min(100, state.sanity + 20);
+                removeItem(id);
+                audio.playSuccess();
+                showBanner('아드레날린 투여! 체력 100% 및 정신력 +20 회복!', 'emerald');
+            } else if (id === 'sonic_emitter' || id === 'ethanol_spray' || id === 'flash_grenade') {
+                if (state.activeMonsters.length === 0) {
+                    showBanner('현재 층에는 위협적인 괴물이 없습니다.', 'amber');
+                    return;
+                }
+                state.activeMonsters.forEach(m => { m.stunTimer = 360; }); // 6초 스턴
+                state.poisonClouds = [];
+                removeItem(id);
+                audio.playSuccess();
+                showBanner(`${item.name} 사용! 주변 피실험체가 6초간 행동 불능 상태가 되었습니다!`, 'cyan');
+            }
+            updateHUD();
+        };
+
+        window.toggleUV = function () {
+            if (!hasItem('uv_light')) {
+                showBanner('아직 UV 자외선 손전등을 획득하지 못했습니다.', 'red');
+                return;
+            }
+            if (!state.uvOn && state.uvBattery <= 0) {
+                showBanner('UV 손전등 배터리가 방전되었습니다.', 'red');
+                return;
+            }
+            state.uvOn = !state.uvOn;
+            audio.playClick();
+            updateHUD();
+        };
+
+        function updateInventoryUI() {
+            const list = document.getElementById('inventory-list');
+            const countEl = document.getElementById('inv-count');
+            if (!list) return;
+            if (countEl) countEl.textContent = `${state.inventory.length}개`;
+
+            if (state.inventory.length === 0) {
+                list.innerHTML = '<div class="text-xs text-slate-500 text-center py-6">보유한 아이템이 없습니다.<br/>주변 가구와 단서를 조사하세요.</div>';
+                return;
+            }
+
+            list.innerHTML = state.inventory.map(id => {
+                const it = ITEMS_DB[id];
+                return `
+                    <div class="p-2.5 rounded-xl bg-slate-800/85 border border-slate-700/80 flex flex-col gap-1">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-bold text-slate-100">${it.icon} ${it.name}</span>
+                            ${it.usable ? `<button onclick="window.useInventoryItem('${id}')" class="px-2 py-0.5 rounded bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-extrabold text-[11px] cursor-pointer">사용</button>` : '<span class="text-[10px] text-slate-400">보유중</span>'}
+                        </div>
+                        <p class="text-[11px] text-slate-400 leading-snug">${it.desc}</p>
+                    </div>
+                `;
+            }).join('');
+        }
+
+        function updateHUD() {
+            const r = ROOMS[state.room];
+            const titleEl = document.getElementById('room-title');
+            const floorEl = document.getElementById('floor-badge');
+            if (titleEl && r) titleEl.textContent = r.title;
+            if (floorEl && r) floorEl.textContent = r.floor > 0 ? `${r.floor}F` : `B${Math.abs(r.floor)}F`;
+
+            const sVal = Math.max(0, Math.round(state.sanity));
+            const dVal = Math.min(100, Math.max(0, Math.round(state.danger)));
+            const stVal = Math.max(0, Math.round(state.stamina));
+
+            const barS = document.getElementById('bar-sanity');
+            const txtS = document.getElementById('val-sanity');
+            if (barS) barS.style.width = `${sVal}%`;
+            if (txtS) txtS.textContent = sVal;
+
+            const barD = document.getElementById('bar-danger');
+            const txtD = document.getElementById('val-danger');
+            if (barD) barD.style.width = `${dVal}%`;
+            if (txtD) txtD.textContent = dVal;
+
+            const barSt = document.getElementById('bar-stamina');
+            if (barSt) barSt.style.width = `${stVal}%`;
+
+            const btnUv = document.getElementById('btn-uv');
+            const valUv = document.getElementById('val-uv');
+            if (valUv) valUv.textContent = `${Math.round(state.uvBattery)}%`;
+            if (btnUv) {
+                btnUv.className = state.uvOn
+                    ? 'px-2.5 py-1.5 rounded-lg bg-purple-900/90 border border-purple-400 text-xs font-bold text-purple-200 flex items-center gap-1.5 shadow-[0_0_15px_rgba(168,85,247,0.5)] cursor-pointer'
+                    : 'px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-semibold text-slate-300 flex items-center gap-1.5 transition cursor-pointer';
+            }
+        }
+
+        let bannerTimer = null;
+        function showBanner(msg, color = 'cyan') {
+            const el = document.getElementById('event-banner');
+            if (!el) return;
+            const palette = {
+                cyan: 'border-cyan-500/70 text-cyan-200',
+                emerald: 'border-emerald-500/70 text-emerald-200',
+                amber: 'border-amber-500/70 text-amber-200',
+                red: 'border-red-500/80 text-red-200'
+            };
+            el.className = `absolute top-4 left-1/2 -translate-x-1/2 z-30 px-4 py-2 rounded-xl bg-slate-900/95 border ${palette[color] || palette.cyan} text-xs sm:text-sm font-semibold shadow-2xl max-w-[90%] text-center`;
+            el.textContent = msg;
+            el.classList.remove('hidden');
+            clearTimeout(bannerTimer);
+            bannerTimer = setTimeout(() => el.classList.add('hidden'), 3200);
+        }
+
+        function openModal(title, html) {
+            const overlay = document.getElementById('modal-overlay');
+            const tEl = document.getElementById('modal-title');
+            const bEl = document.getElementById('modal-body');
+            if (tEl) tEl.textContent = title;
+            if (bEl) bEl.innerHTML = html;
+            if (overlay) overlay.classList.remove('hidden');
+        }
+
+        window.closeModal = function () {
+            const overlay = document.getElementById('modal-overlay');
+            if (overlay) overlay.classList.add('hidden');
+        };
+
+        function showClueModal(title, html) {
+            audio.playClick();
+            openModal(`📜 단서 발견: ${title}`, `<div class="p-4 rounded-xl bg-slate-950 border border-slate-800 leading-relaxed text-slate-200">${html}</div>`);
+        }
+
+        /* ============================================================================
+           8. 전 층 퍼즐 모달 & 전역 검증 핸들러
+           ============================================================================ */
+        // (1) 4층 404호 침상 4자리 암호
+        function openWard404Modal() {
+            openModal('404호 침상 4자리 암호장치', `
+                <p class="text-xs text-slate-400">병실의 환자 기록표 수식 또는 UV 벽면 표식을 확인해 4자리 암호를 입력하세요.</p>
+                <div class="flex justify-center gap-3 my-4">
+                    ${state.ward404Digits.map((d, i) => `
+                        <button onclick="window.stepWard404(${i})" class="w-14 h-16 rounded-xl bg-slate-800 hover:bg-slate-700 border border-cyan-500/50 text-2xl font-mono font-black text-cyan-300 cursor-pointer">${d}</button>
+                    `).join('')}
+                </div>
+                <button onclick="window.checkWard404()" class="w-full py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-extrabold cursor-pointer">암호 확인</button>
+            `);
+        }
+        window.stepWard404 = function (i) {
+            state.ward404Digits[i] = (state.ward404Digits[i] + 1) % 10;
+            audio.playClick();
+            openWard404Modal();
+        };
+        window.checkWard404 = function () {
+            if (state.ward404Digits.every((v, i) => v === state.solutions.ward404Code[i])) {
+                state.flags.ward404Solved = true;
+                audio.playSuccess();
+                window.closeModal();
+                showBanner('404호 침상 잠금 해제! 이제 침대를 조사해 열쇠를 꺼낼 수 있습니다.', 'emerald');
+            } else {
+                audio.playScare();
+                showBanner('암호가 일치하지 않습니다!', 'red');
+            }
+        };
+
+        // (2) 4층 간호사 데스크 4자리 키패드
+        function openDesk4FModal() {
+            openModal('간호사 데스크 4자리 보안 키패드', `
+                <p class="text-xs text-slate-400">당직 간호사 인수인계 메모에서 이번 주 비상 코드를 확인하세요.</p>
+                <div class="flex justify-center gap-3 my-4">
+                    ${state.deskCodeDigits.map((d, i) => `
+                        <button onclick="window.stepDesk4F(${i})" class="w-14 h-16 rounded-xl bg-slate-800 hover:bg-slate-700 border border-amber-500/50 text-2xl font-mono font-black text-amber-300 cursor-pointer">${d}</button>
+                    `).join('')}
+                </div>
+                <button onclick="window.checkDesk4F()" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold cursor-pointer">보안 해제</button>
+            `);
+        }
+        window.stepDesk4F = function (i) {
+            state.deskCodeDigits[i] = (state.deskCodeDigits[i] + 1) % 10;
+            audio.playClick();
+            openDesk4FModal();
+        };
+        window.checkDesk4F = function () {
+            if (state.deskCodeDigits.every((v, i) => v === state.solutions.desk4FCode[i])) {
+                state.flags.desk4FUnlocked = true;
+                audio.playSuccess();
+                window.closeModal();
+                showBanner('데스크 보안 서랍이 열렸습니다! 데스크를 조사하세요.', 'emerald');
+            } else {
+                audio.playScare();
+                showBanner('키패드 코드가 틀렸습니다!', 'red');
+            }
+        };
+
+        // (3) 3층 연구소 문장 4x4 십자 연동 타일 퍼즐
+        function openTile4x4Modal() {
+            const icons = ['👁️', '🧬', '🗝️', '🕯️', '⚗️', '🩸', '⚖️', '🧭', '🔒', '🧪', '📡', '🛡️', '💀', '📜', '🔦', '🚪'];
+            openModal('연구소 문장 4×4 십자 연동 타일 퍼즐', `
+                <p class="text-xs text-slate-400">타일을 클릭하면 해당 타일과 상·하·좌·우 인접 타일이 함께 90° 회전합니다. 모두 0°(초록 테두리)로 정렬하세요.</p>
+                <div class="grid grid-cols-4 gap-2 my-3">
+                    ${state.tile4x4Rotations.map((deg, idx) => {
+                        const ok = deg % 360 === 0;
+                        return `
+                            <button onclick="window.rotateTile4x4(${idx})" class="h-14 rounded-xl border ${ok ? 'bg-emerald-950/60 border-emerald-500 text-emerald-300' : 'bg-slate-800 border-slate-700 text-slate-200'} flex flex-col items-center justify-center cursor-pointer transition">
+                                <span class="text-lg inline-block" style="transform: rotate(${deg}deg)">${icons[idx]}</span>
+                                <span class="text-[10px] font-mono">${deg % 360}°</span>
+                            </button>
+                        `;
+                    }).join('')}
+                </div>
+                <button onclick="window.checkTile4x4()" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-extrabold cursor-pointer">문장 봉인 해제 확인</button>
+            `);
+        }
+        window.rotateTile4x4 = function (idx) {
+            applyTileCrossRotate(idx, true);
+            openTile4x4Modal();
+        };
+        window.checkTile4x4 = function () {
+            if (state.tile4x4Rotations.every(d => d % 360 === 0)) {
+                state.flags.tile3FSolved = true;
+                audio.playSuccess();
+                window.closeModal();
+                showBanner('연구소 문장 퍼즐 완성! 격리 병상 A의 봉인이 풀렸습니다.', 'emerald');
+            } else {
+                audio.playScare();
+                showBanner('아직 삐뚤어진 문양 타일이 남아 있습니다!', 'red');
+            }
+        };
+
+        // (4) 3층 동력실 증기 압력 밸브
+        function openValve3FModal() {
+            const sum = state.valveLevels.reduce((a, b) => a + b, 0);
+            openModal('3연속 증기 압력 밸브', `
+                <p class="text-xs text-slate-400">안전 압력 지침표의 목표 합계 압력(<b class="text-cyan-300">${state.solutions.valve3FTarget} BAR</b>)에 맞추세요. 현재 합계: <b class="text-amber-300">${sum} BAR</b></p>
+                <div class="flex justify-center gap-4 my-4">
+                    ${state.valveLevels.map((v, i) => `
+                        <button onclick="window.stepValve3F(${i})" class="w-20 h-20 rounded-2xl bg-slate-800 hover:bg-slate-700 border border-purple-500/60 flex flex-col items-center justify-center cursor-pointer">
+                            <span class="text-xs text-slate-400">밸브 #${i + 1}</span>
+                            <span class="text-2xl font-mono font-black text-purple-300">${v}</span>
+                        </button>
+                    `).join('')}
+                </div>
+                <button onclick="window.checkValve3F()" class="w-full py-2.5 rounded-xl bg-purple-600 hover:bg-purple-500 text-white font-extrabold cursor-pointer">압력 고정</button>
+            `);
+        }
+        window.stepValve3F = function (i) {
+            state.valveLevels[i] = (state.valveLevels[i] % 7) + 1;
+            audio.playClick();
+            openValve3FModal();
+        };
+        window.checkValve3F = function () {
+            const sum = state.valveLevels.reduce((a, b) => a + b, 0);
+            if (sum === state.solutions.valve3FTarget) {
+                state.flags.valve3FSolved = true;
+                audio.playSuccess();
+                window.closeModal();
+                showBanner('증기 압력 안정화 완료! 부품 선반의 잠금이 해제되었습니다.', 'emerald');
+            } else {
+                audio.playScare();
+                showBanner(`목표 압력(${state.solutions.valve3FTarget} BAR)과 다릅니다!`, 'red');
+            }
+        };
+
+        // (5) 2층 6채널 생체 전기 회로 배전반
+        function openCircuit2FModal() {
+            openModal('6채널 생체 전기 회로 배전반', `
+                <p class="text-xs text-slate-400">배선 도면을 참고해 6개의 차단기 스위치를 올바른 ON/OFF 상태로 맞추세요.</p>
+                <div class="grid grid-cols-3 gap-2.5 my-4">
+                    ${state.circuitSwitches.map((on, i) => `
+                        <button onclick="window.toggleCircuit2F(${i})" class="p-3 rounded-xl border ${on ? 'bg-cyan-950/80 border-cyan-400 text-cyan-200' : 'bg-slate-800 border-slate-700 text-slate-400'} font-bold cursor-pointer">
+                            #${i + 1} : ${on ? 'ON' : 'OFF'}
+                        </button>
+                    `).join('')}
+                </div>
+                <button onclick="window.checkCircuit2F()" class="w-full py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-extrabold cursor-pointer">전력 공급 개시</button>
+            `);
+        }
+        window.toggleCircuit2F = function (i) {
+            state.circuitSwitches[i] = !state.circuitSwitches[i];
+            audio.playClick();
+            openCircuit2FModal();
+        };
+        window.checkCircuit2F = function () {
+            if (state.circuitSwitches.every((v, i) => v === state.solutions.circuit2FTarget[i])) {
+                state.flags.circuit2FSolved = true;
+                audio.playSuccess();
+                window.closeModal();
+                showBanner('생체 전기 배전반 정상 가동! 시약 보관 선반 A가 열렸습니다.', 'emerald');
+            } else {
+                audio.playScare();
+                showBanner('배선 조합이 일치하지 않습니다!', 'red');
+            }
+        };
+
+        // (6) 2층 원심분리기
+        function openCentrifugeModal() {
+            openModal('혈청 원심분리기 시약 배합', `
+                <p class="text-xs text-slate-400">시약 도면에 명시된 A : B : C 비율을 맞추세요.</p>
+                <div class="flex justify-center gap-4 my-4">
+                    ${['시약 A', '시약 B', '시약 C'].map((lbl, i) => `
+                        <button onclick="window.stepChem(${i})" class="w-20 h-20 rounded-xl bg-slate-800 hover:bg-slate-700 border border-emerald-500/60 flex flex-col items-center justify-center cursor-pointer">
+                            <span class="text-xs text-slate-400">${lbl}</span>
+                            <span class="text-2xl font-mono font-black text-emerald-300">${state.chemValues[i]}</span>
+                        </button>
+                    `).join('')}
+                </div>
+                <button onclick="window.checkCentrifuge()" class="w-full py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-slate-950 font-extrabold cursor-pointer">원심분리 가동</button>
+            `);
+        }
+        window.stepChem = function (i) {
+            state.chemValues[i] = (state.chemValues[i] % 9) + 1;
+            audio.playClick();
+            openCentrifugeModal();
+        };
+        window.checkCentrifuge = function () {
+            if (state.chemValues.every((v, i) => v === state.solutions.centrifugeTarget[i])) {
+                state.flags.centrifugeDone = true;
+                audio.playSuccess();
+                window.closeModal();
+                showBanner('혈청 원심분리 성공! 원심분리 시료함 잠금이 해제되었습니다.', 'emerald');
+            } else {
+                audio.playScare();
+                showBanner('시약 배합 비율이 틀려 경고음이 울립니다!', 'red');
+            }
+        };
+
+        // (7) 2층 원장실 네 방위 수호 석상 퍼즐 (연동 회전)
+        function openStatuePuzzleModal() {
+            const names = ['제1 석상 (지혜)', '제2 석상 (침묵)', '제3 석상 (희생)', '제4 석상 (각성)'];
+            openModal('원장실 네 방위 수호 석상 퍼즐', `
+                <p class="text-xs text-slate-400">원장의 비밀 서신에 적힌 방위로 네 석상을 회전시키세요. (※ 한 석상을 돌리면 다음 번호 석상도 함께 90° 회전합니다)</p>
+                <div class="grid grid-cols-2 gap-3 my-4">
+                    ${state.statueAngles.map((dirIdx, i) => `
+                        <button onclick="window.turnStatue(${i})" class="p-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-amber-500/50 flex flex-col items-center cursor-pointer">
+                            <span class="text-xs text-slate-400">${names[i]}</span>
+                            <span class="text-lg font-extrabold text-amber-300 mt-1">🗿 ${DIR_NAMES[dirIdx]}</span>
+                        </button>
+                    `).join('')}
+                </div>
+                <button onclick="window.checkStatuePuzzle()" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-extrabold cursor-pointer">석상 제단 작동</button>
+            `);
+        }
+        window.turnStatue = function (i) {
+            state.statueAngles[i] = (state.statueAngles[i] + 1) % 4;
+            const nextIdx = (i + 1) % 4;
+            state.statueAngles[nextIdx] = (state.statueAngles[nextIdx] + 1) % 4;
+            audio.playClick();
+            openStatuePuzzleModal();
+        };
+        window.checkStatuePuzzle = function () {
+            if (state.statueAngles.every((v, i) => v === state.solutions.statueTarget[i])) {
+                state.flags.statueSolved = true;
+                audio.playSuccess();
+                window.closeModal();
+                showBanner('네 방위 석상이 제자리를 찾았습니다! 원장 집무실 책상이 열렸습니다.', 'emerald');
+            } else {
+                audio.playScare();
+                showBanner('석상들의 시선 방위가 어긋나 있습니다!', 'red');
+            }
+        };
+
+        // (8) 2층 원장실 연금술 4문양 제단
+        function openCrestPuzzleModal() {
+            openModal('연금술 4문양 제단', `
+                <p class="text-xs text-slate-400">원장의 비밀 서신에 적힌 순서대로 4개의 문양을 누르세요.</p>
+                <div class="p-2.5 rounded-lg bg-slate-950 border border-slate-800 text-center font-mono text-lg text-amber-300">
+                    입력됨: ${state.directorCrestInput.join(' ➔ ') || '(없음)'}
+                </div>
+                <div class="grid grid-cols-3 gap-2 my-3">
+                    ${SYMBOLS_POOL.map(sym => `
+                        <button onclick="window.pushCrestSymbol('${sym}')" class="py-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-2xl cursor-pointer">${sym}</button>
+                    `).join('')}
+                </div>
+                <button onclick="window.resetCrestInput()" class="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs text-slate-300 cursor-pointer">초기화</button>
+            `);
+        }
+        window.pushCrestSymbol = function (sym) {
+            audio.playClick();
+            state.directorCrestInput.push(sym);
+            if (state.directorCrestInput.length === 4) {
+                if (state.directorCrestInput.every((v, i) => v === state.solutions.crestTarget[i])) {
+                    state.flags.directorCrestSolved = true;
+                    audio.playSuccess();
+                    window.closeModal();
+                    showBanner('연금술 제단이 작동하며 고서적 비밀 책장이 열렸습니다!', 'emerald');
+                } else {
+                    state.directorCrestInput = [];
+                    audio.playScare();
+                    showBanner('문양 순서가 틀려 제단이 초기화되었습니다!', 'red');
+                    openCrestPuzzleModal();
+                }
+            } else {
+                openCrestPuzzleModal();
+            }
+        };
+        window.resetCrestInput = function () {
+            state.directorCrestInput = [];
+            openCrestPuzzleModal();
+        };
+
+        // (9) 1층 정문 격벽 오실로스코프 (주파수 + 위상 이중 동조)
+        function openOscilloscopeModal() {
+            openModal('정문 격벽 오실로스코프 이중 동조', `
+                <p class="text-xs text-slate-400">무전 기록기의 목표 주파수(Hz)와 위상각(°)을 동시에 맞추세요.</p>
+                <div class="space-y-4 my-4">
+                    <div>
+                        <div class="flex justify-between text-xs mb-1"><span>주파수 (Frequency)</span><b class="text-cyan-300 font-mono">${state.freqValue} Hz</b></div>
+                        <input type="range" min="30" max="100" value="${state.freqValue}" oninput="window.updateOscFreq(this.value)" class="w-full accent-cyan-400 cursor-pointer"/>
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-xs mb-1"><span>위상각 (Phase)</span><b class="text-amber-300 font-mono">${state.phaseValue}°</b></div>
+                        <input type="range" min="0" max="315" step="45" value="${state.phaseValue}" oninput="window.updateOscPhase(this.value)" class="w-full accent-amber-400 cursor-pointer"/>
+                    </div>
+                </div>
+                <button onclick="window.checkOscilloscope()" class="w-full py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-slate-950 font-extrabold cursor-pointer">격벽 잠금 해제</button>
+            `);
+        }
+        window.updateOscFreq = function (val) { state.freqValue = Number(val); openOscilloscopeModal(); };
+        window.updateOscPhase = function (val) { state.phaseValue = Number(val); openOscilloscopeModal(); };
+        window.checkOscilloscope = function () {
+            if (state.freqValue === state.solutions.freqTarget && state.phaseValue === state.solutions.phaseTarget) {
+                state.flags.labGateOpen = true;
+                audio.playSuccess();
+                window.closeModal();
+                showBanner('오실로스코프 공명 일치! 보안 관제 콘솔과 정문 1차 격벽이 열렸습니다!', 'emerald');
+            } else {
+                audio.playScare();
+                showBanner('주파수 또는 위상각이 일치하지 않습니다!', 'red');
+            }
+        };
+
+        // (10) 지하 1층 고압 소각 보일러
+        function openBoilerModal() {
+            openModal('고압 소각 보일러 제어반', `
+                <p class="text-xs text-slate-400">소각장 운영 매뉴얼에 적힌 목표 압력(PSI)과 온도(°C)를 설정하세요.</p>
+                <div class="space-y-4 my-4">
+                    <div>
+                        <div class="flex justify-between text-xs mb-1"><span>보일러 압력</span><b class="text-orange-300 font-mono">${state.boilerPressure} PSI</b></div>
+                        <input type="range" min="30" max="100" step="5" value="${state.boilerPressure}" oninput="window.updateBoilerP(this.value)" class="w-full accent-orange-400 cursor-pointer"/>
+                    </div>
+                    <div>
+                        <div class="flex justify-between text-xs mb-1"><span>소각로 온도</span><b class="text-red-300 font-mono">${state.boilerTemp} °C</b></div>
+                        <input type="range" min="40" max="110" step="5" value="${state.boilerTemp}" oninput="window.updateBoilerT(this.value)" class="w-full accent-red-500 cursor-pointer"/>
+                    </div>
+                </div>
+                <button onclick="window.checkBoiler()" class="w-full py-2.5 rounded-xl bg-orange-600 hover:bg-orange-500 text-white font-extrabold cursor-pointer">보일러 점화</button>
+            `);
+        }
+        window.updateBoilerP = function (v) { state.boilerPressure = Number(v); openBoilerModal(); };
+        window.updateBoilerT = function (v) { state.boilerTemp = Number(v); openBoilerModal(); };
+        window.checkBoiler = function () {
+            if (state.boilerPressure === state.solutions.boilerPressureTarget && state.boilerTemp === state.solutions.boilerTempTarget) {
+                state.flags.boilerSolved = true;
+                audio.playSuccess();
+                window.closeModal();
+                showBanner('소각 보일러 정상 가동! 기밀 문서 보관함이 열렸습니다.', 'emerald');
+            } else {
+                audio.playScare();
+                showBanner('설정 압력 또는 온도가 매뉴얼과 다릅니다!', 'red');
+            }
+        };
+
+        /* ============================================================================
+           9. 방 이동, 상호작용 및 2D 사물/단서/괴물 렌더링
+           ============================================================================ */
+        function goToRoom(roomId, spawnPos) {
+            const prevFloor = ROOMS[state.room] ? ROOMS[state.room].floor : null;
+            state.room = roomId;
+            const r = ROOMS[roomId];
+            state.floor = r.floor;
+            if (spawnPos) {
+                player.x = spawnPos.x;
+                player.y = spawnPos.y;
+            }
+            if (prevFloor !== r.floor) {
+                spawnMonstersForFloor(r.floor);
+            }
+            audio.playClick();
+            updateHUD();
+        }
+
+        function getNearbyTarget() {
+            const r = ROOMS[state.room];
+            if (!r) return null;
+            const range = 62;
+
+            for (const d of r.doors) {
+                const cx = d.x + d.w / 2, cy = d.y + d.h / 2;
+                if (Math.hypot(player.x - cx, player.y - cy) < range + 15) return { kind: 'door', obj: d };
+            }
+            for (const it of r.interactables) {
+                if (it.type === 'uv_mark') continue;
+                const cx = it.x + it.w / 2, cy = it.y + it.h / 2;
+                if (Math.hypot(player.x - cx, player.y - cy) < range) return { kind: 'interactable', obj: it };
+            }
+            for (const f of r.furniture) {
+                const cx = f.x + f.w / 2, cy = f.y + f.h / 2;
+                if (Math.hypot(player.x - cx, player.y - cy) < range + 15) return { kind: 'furniture', obj: f };
+            }
+            return null;
+        }
+
+        window.triggerInteract = function () {
+            if (!state.started || state.gameOver || state.devouring) return;
+            const target = getNearbyTarget();
+            if (!target) return;
+
+            if (target.kind === 'door') {
+                const d = target.obj;
+                if (d.locked && d.locked()) {
+                    if (d.onUnlock) d.onUnlock();
+                    if (d.locked()) {
+                        audio.playScare();
+                        showBanner(d.lockMsg || '잠겨 있습니다.', 'red');
+                        return;
+                    }
+                }
+                if (d.onEnter) d.onEnter();
+            } else if (target.kind === 'interactable') {
+                if (target.obj.action) target.obj.action();
+            } else if (target.kind === 'furniture') {
+                const f = target.obj;
+                if (f.hideable) {
+                    enterHideout(f);
+                    return;
+                }
+                if (f.searchable) {
+                    if (f.requiresPuzzle && f.requiresPuzzle()) {
+                        audio.playScare();
+                        showBanner(f.lockHint || '먼저 퍼즐을 풀어야 열 수 있습니다.', 'red');
+                        return;
+                    }
+                    if (state.searchedFurniture[f.id]) {
+                        showBanner(`${f.label} 내부는 이미 모두 조사했습니다.`, 'amber');
+                        return;
+                    }
+                    state.searchedFurniture[f.id] = true;
+                    const lootId = state.furnitureLootMap[f.id];
+                    if (lootId) {
+                        addItem(lootId);
+                    } else {
+                        audio.playClick();
+                        showBanner(`${f.label} 안에는 먼지와 빈 병뿐이었습니다.`, 'cyan');
+                    }
+                }
+            }
+        };
+
+        function resolveWallAndFurnitureCollision(nx, ny, radius) {
+            const r = ROOMS[state.room];
+            let x = Math.max(92 + radius, Math.min(808 - radius, nx));
+            let y = Math.max(92 + radius, Math.min(508 - radius, ny));
+
+            if (r) {
+                for (const f of r.furniture) {
+                    if (!f.solid) continue;
+                    const closestX = Math.max(f.x, Math.min(x, f.x + f.w));
+                    const closestY = Math.max(f.y, Math.min(y, f.y + f.h));
+                    const dx = x - closestX;
+                    const dy = y - closestY;
+                    const dist = Math.hypot(dx, dy);
+                    if (dist < radius) {
+                        const overlap = radius - dist;
+                        if (dist > 0.001) {
+                            x += (dx / dist) * overlap;
+                            y += (dy / dist) * overlap;
+                        } else {
+                            x += overlap;
+                        }
+                    }
+                }
+            }
+            return { x, y };
+        }
+
+        function updateGameLogic() {
+            if (!state.started || state.gameOver || state.devouring) return;
+
+            // 플레이어 이동 (은신 중에는 이동 불가)
+            if (!state.hidingIn) {
+                let dx = 0, dy = 0;
+                if (keys['w'] || keys['arrowup']) dy -= 1;
+                if (keys['s'] || keys['arrowdown']) dy += 1;
+                if (keys['a'] || keys['arrowleft']) dx -= 1;
+                if (keys['d'] || keys['arrowright']) dx += 1;
+
+                const sprinting = keys['shift'] && state.stamina > 5 && (dx !== 0 || dy !== 0);
+                if (sprinting) state.stamina = Math.max(0, state.stamina - 0.45);
+                else state.stamina = Math.min(100, state.stamina + 0.25);
+
+                if (dx !== 0 || dy !== 0) {
+                    const len = Math.hypot(dx, dy);
+                    dx /= len; dy /= len;
+                    const spd = player.speed * (sprinting ? 1.55 : 1);
+                    const moved = resolveWallAndFurnitureCollision(player.x + dx * spd, player.y + dy * spd, player.r);
+                    player.x = moved.x;
+                    player.y = moved.y;
+                    player.angle = Math.atan2(dy, dx);
+                }
+            }
+
+            // UV 손전등 배터리 소모
+            if (state.uvOn) {
+                state.uvBattery = Math.max(0, state.uvBattery - 0.07);
+                if (state.uvBattery <= 0) state.uvOn = false;
+            }
+
+            // 효과 타이머 감소
+            if (state.screamEffectTimer > 0) state.screamEffectTimer--;
+            if (state.darknessEffectTimer > 0) state.darknessEffectTimer--;
+
+            // 독성 포자 장판 업데이트 (02호 능력)
+            state.poisonClouds = state.poisonClouds.filter(c => {
+                c.life--;
+                if (!state.hidingIn && Math.hypot(player.x - c.x, player.y - c.y) < c.r + player.r) {
+                    state.sanity = Math.max(0, state.sanity - 0.28);
+                    state.stamina = Math.max(0, state.stamina - 0.4);
+                }
+                return c.life > 0;
+            });
+
+            // 괴물 AI 업데이트
+            let maxDanger = 5;
+            for (const m of state.activeMonsters) {
+                if (m.stunTimer > 0) {
+                    m.stunTimer--;
+                    continue;
+                }
+
+                const distToPlayer = Math.hypot(player.x - m.x, player.y - m.y);
+                const canDetect = !state.hidingIn && distToPlayer < 290;
+
+                if (canDetect) {
+                    const ang = Math.atan2(player.y - m.y, player.x - m.x);
+                    m.angle = ang;
+                    const moved = resolveWallAndFurnitureCollision(m.x + Math.cos(ang) * m.speed, m.y + Math.sin(ang) * m.speed, 18);
+                    m.x = moved.x;
+                    m.y = moved.y;
+
+                    // 괴물별 고유 특수 능력
+                    m.abilityCooldown = (m.abilityCooldown || 0) - 1;
+                    if (m.abilityCooldown <= 0 && distToPlayer < 190) {
+                        if (m.id === 'subject04') {
+                            // 04호: 초음파 비명 충격파 (밀쳐내기 + 화면 흔들림)
+                            m.abilityCooldown = 260;
+                            state.screamEffectTimer = 70;
+                            const push = resolveWallAndFurnitureCollision(player.x + Math.cos(ang) * 42, player.y + Math.sin(ang) * 42, player.r);
+                            player.x = push.x;
+                            player.y = push.y;
+                            audio.playScare();
+                            showBanner('⚠️ 피실험체 04호가 초음파 비명을 질러 충격파를 방출합니다!', 'red');
+                        } else if (m.id === 'subject02') {
+                            // 02호: 독성 포자 구름 살포
+                            m.abilityCooldown = 200;
+                            state.poisonClouds.push({ x: m.x, y: m.y, r: 44, life: 420 });
+                            showBanner('☣️ 피실험체 02호가 치명적인 독성 포자 구름을 살포했습니다!', 'emerald');
+                        } else if (m.id === 'subject01') {
+                            // 01호: 심연의 암흑 점멸 도약
+                            m.abilityCooldown = 240;
+                            state.darknessEffectTimer = 110;
+                            const blink = resolveWallAndFurnitureCollision(m.x + Math.cos(ang) * 75, m.y + Math.sin(ang) * 75, 18);
+                            m.x = blink.x;
+                            m.y = blink.y;
+                            audio.playScare();
+                            showBanner('👁️ 피실험체 01호가 어둠을 일으키며 순간 도약했습니다!', 'red');
+                        }
+                    }
+
+                    // 근접 공격 피해
+                    if (distToPlayer < 36) {
+                        state.sanity = Math.max(0, state.sanity - 0.85);
+                        if (state.sanity <= 0) {
+                            triggerMonsterDevour(m);
+                            return;
+                        }
+                    }
+                } else {
+                    // 순찰 이동 (은신 중에도 2D 좌표를 따라 이동)
+                    const nextX = m.x + Math.cos(m.angle) * (m.speed * 0.65);
+                    const nextY = m.y + Math.sin(m.angle) * (m.speed * 0.65);
+                    if (nextX < 130 || nextX > 770 || nextY < 130 || nextY > 470 || Math.random() < 0.015) {
+                        m.angle += (Math.random() - 0.5) * 2.2;
+                    } else {
+                        const moved = resolveWallAndFurnitureCollision(nextX, nextY, 18);
+                        if (Math.hypot(moved.x - m.x, moved.y - m.y) < 0.4) m.angle += Math.PI * 0.65;
+                        else { m.x = moved.x; m.y = moved.y; }
+                    }
+                }
+
+                const dScore = Math.max(5, Math.min(100, Math.round(100 - (distToPlayer / 3.4))));
+                if (dScore > maxDanger) maxDanger = dScore;
+
+                // 3D 은신 틈새 시점과 2D 괴물 실제 좌표/방향 실시간 동기화
+                if (state.hidingIn && threeMonsterGroup && threeRenderer && threeScene && threeCamera) {
+                    const relX = (m.x - player.x) / 36;
+                    const relZ = -Math.max(2.2, distToPlayer / 34);
+                    threeMonsterGroup.position.set(relX, 0, relZ);
+                    threeMonsterGroup.rotation.y = m.angle + Math.PI / 2;
+                    threeRenderer.render(threeScene, threeCamera);
+
+                    const alertEl = document.getElementById('hide-monster-alert');
+                    if (alertEl) {
+                        alertEl.textContent = distToPlayer < 160
+                            ? `⚠️ 매우 근접! (${Math.round(distToPlayer / 10)}m)`
+                            : `정찰 감시 중 (${Math.round(distToPlayer / 10)}m)`;
+                    }
+                }
+            }
+
+            state.danger = maxDanger;
+            if (state.sanity <= 0) {
+                triggerMonsterDevour(state.activeMonsters[0]);
+                return;
+            }
+
+            // 상호작용 프롬프트 갱신
+            const promptEl = document.getElementById('interact-prompt');
+            const near = getNearbyTarget();
+            if (promptEl) {
+                if (near && !state.hidingIn) {
+                    promptEl.textContent = `[E] ${near.obj.label || '문 열기 / 이동'}`;
+                    promptEl.classList.remove('hidden');
+                } else {
+                    promptEl.classList.add('hidden');
+                }
+            }
+
+            updateHUD();
+        }
+
+        function draw2DFurniture(f) {
+            ctx.save();
+            // 바닥 그림자
+            ctx.fillStyle = 'rgba(0,0,0,0.45)';
+            ctx.fillRect(f.x + 4, f.y + 6, f.w, f.h);
+
+            if (f.type === 'bed') {
+                // 철제 침대 프레임 + 베개 + 구겨진 혈흔 이불
+                ctx.fillStyle = '#334155';
+                ctx.fillRect(f.x, f.y, f.w, f.h);
+                ctx.strokeStyle = '#64748b';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(f.x, f.y, f.w, f.h);
+                // 베개
+                ctx.fillStyle = '#cbd5e1';
+                ctx.fillRect(f.x + 8, f.y + 12, 24, f.h - 24);
+                // 이불
+                ctx.fillStyle = '#1e3a5f';
+                ctx.fillRect(f.x + 38, f.y + 6, f.w - 44, f.h - 12);
+                ctx.fillStyle = 'rgba(153, 27, 27, 0.45)';
+                ctx.beginPath();
+                ctx.arc(f.x + 75, f.y + 34, 12, 0, Math.PI * 2);
+                ctx.fill();
+            } else if (f.type === 'cabinet') {
+                // 이중 철제 캐비닛 + 통풍구 슬릿 + 손잡이
+                ctx.fillStyle = '#1e293b';
+                ctx.fillRect(f.x, f.y, f.w, f.h);
+                ctx.strokeStyle = '#94a3b8';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(f.x, f.y, f.w, f.h);
+                ctx.beginPath();
+                ctx.moveTo(f.x + f.w / 2, f.y);
+                ctx.lineTo(f.x + f.w / 2, f.y + f.h);
+                ctx.stroke();
+                ctx.fillStyle = '#fbbf24';
+                ctx.fillRect(f.x + f.w / 2 - 6, f.y + f.h / 2 - 4, 3, 8);
+                ctx.fillRect(f.x + f.w / 2 + 3, f.y + f.h / 2 - 4, 3, 8);
+            } else if (f.type === 'bin') {
+                // 원형 폐기물통
+                const cx = f.x + f.w / 2, cy = f.y + f.h / 2, r = f.w / 2;
+                ctx.fillStyle = '#064e3b';
+                ctx.beginPath();
+                ctx.arc(cx, cy, r, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = '#34d399';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+                ctx.fillStyle = '#022c22';
+                ctx.beginPath();
+                ctx.arc(cx, cy, r * 0.65, 0, Math.PI * 2);
+                ctx.fill();
+            } else if (f.type === 'desk') {
+                // 책상 + 서류 뭉치 + 스탠드 조명
+                ctx.fillStyle = '#451a03';
+                ctx.fillRect(f.x, f.y, f.w, f.h);
+                ctx.strokeStyle = '#92400e';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(f.x, f.y, f.w, f.h);
+                ctx.fillStyle = '#e2e8f0';
+                ctx.fillRect(f.x + 22, f.y + 14, 24, 30);
+                ctx.fillStyle = '#facc15';
+                ctx.beginPath();
+                ctx.arc(f.x + f.w - 25, f.y + 20, 8, 0, Math.PI * 2);
+                ctx.fill();
+            } else {
+                // 서랍 / 선반 / 카트 / 벤치
+                ctx.fillStyle = '#1e293b';
+                ctx.fillRect(f.x, f.y, f.w, f.h);
+                ctx.strokeStyle = '#475569';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(f.x, f.y, f.w, f.h);
+                ctx.fillStyle = '#38bdf8';
+                ctx.fillRect(f.x + 12, f.y + 14, 14, 14);
+                ctx.fillStyle = '#f43f5e';
+                ctx.fillRect(f.x + 34, f.y + 14, 14, 14);
+            }
+
+            // 잠금 상태 표시 아이콘
+            if (f.requiresPuzzle && f.requiresPuzzle()) {
+                ctx.font = '14px sans-serif';
+                ctx.fillText('🔒', f.x + f.w - 20, f.y + 18);
+            } else if (f.hideable) {
+                ctx.font = '12px sans-serif';
+                ctx.fillText('👁️', f.x + f.w - 18, f.y + 16);
+            }
+            ctx.restore();
+        }
+
+        function draw2DMonster(m, time) {
+            ctx.save();
+            ctx.translate(m.x, m.y);
+
+            if (m.stunTimer > 0) {
+                ctx.strokeStyle = '#38bdf8';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([4, 4]);
+                ctx.beginPath();
+                ctx.arc(0, 0, 26, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.setLineDash([]);
+            }
+
+            if (m.id === 'subject04') {
+                // 04호: 보라색 음파 파동 링 + 청각 센서 뿔
+                const wave = 22 + Math.sin(time * 0.008) * 6;
+                ctx.strokeStyle = 'rgba(168, 85, 247, 0.5)';
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(0, 0, wave, 0, Math.PI * 2);
+                ctx.stroke();
+
+                ctx.fillStyle = '#581c87';
+                ctx.beginPath();
+                ctx.arc(0, 0, 17, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#e879f9';
+                ctx.beginPath();
+                ctx.arc(6, -5, 3.5, 0, Math.PI * 2);
+                ctx.arc(6, 5, 3.5, 0, Math.PI * 2);
+                ctx.fill();
+            } else if (m.id === 'subject02') {
+                // 02호: 녹색 독성 오라 + 간호모 & 주사기 팔
+                ctx.fillStyle = 'rgba(34, 197, 94, 0.25)';
+                ctx.beginPath();
+                ctx.arc(0, 0, 25, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#14532d';
+                ctx.beginPath();
+                ctx.arc(0, 0, 17, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = '#4ade80';
+                ctx.fillRect(10, -12, 14, 4);
+                ctx.beginPath();
+                ctx.arc(6, 0, 4, 0, Math.PI * 2);
+                ctx.fill();
+            } else {
+                // 01호: 심연의 다중 붉은 눈동자 & 촉수 오라
+                ctx.fillStyle = 'rgba(220, 38, 38, 0.28)';
+                ctx.beginPath();
+                ctx.arc(0, 0, 28, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.fillStyle = '#1c0505';
+                ctx.strokeStyle = '#ef4444';
+                ctx.lineWidth = 2.5;
+                ctx.beginPath();
+                ctx.arc(0, 0, 19, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.fillStyle = '#ff2a2a';
+                ctx.beginPath();
+                ctx.arc(6, -6, 3.5, 0, Math.PI * 2);
+                ctx.arc(6, 6, 3.5, 0, Math.PI * 2);
+                ctx.arc(10, 0, 3, 0, Math.PI * 2);
+                ctx.fill();
+            }
+            ctx.restore();
+        }
+
+        function render2DScene(time) {
+            const r = ROOMS[state.room];
+            if (!r) return;
+
+            ctx.save();
+            // 초음파 피격 화면 흔들림
+            if (state.screamEffectTimer > 0) {
+                ctx.translate((Math.random() - 0.5) * 10, (Math.random() - 0.5) * 10);
+            }
+
+            // 배경 및 바닥 타일 격자
+            ctx.fillStyle = r.bg;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.06)';
+            ctx.lineWidth = 1;
+            for (let gx = 90; gx <= 810; gx += 45) {
+                ctx.beginPath(); ctx.moveTo(gx, 90); ctx.lineTo(gx, 510); ctx.stroke();
+            }
+            for (let gy = 90; gy <= 510; gy += 45) {
+                ctx.beginPath(); ctx.moveTo(90, gy); ctx.lineTo(810, gy); ctx.stroke();
+            }
+
+            // 외벽
+            ctx.strokeStyle = r.wallColor;
+            ctx.lineWidth = 16;
+            ctx.strokeRect(84, 84, 732, 432);
+
+            // 문 렌더링
+            for (const d of r.doors) {
+                const locked = d.locked && d.locked();
+                ctx.fillStyle = locked ? '#7f1d1d' : '#065f46';
+                ctx.fillRect(d.x, d.y, d.w, d.h);
+                ctx.strokeStyle = locked ? '#ef4444' : '#34d399';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(d.x, d.y, d.w, d.h);
+            }
+
+            // 가구 렌더링
+            for (const f of r.furniture) draw2DFurniture(f);
+
+            // 독성 포자 장판 렌더링
+            for (const c of state.poisonClouds) {
+                const grad = ctx.createRadialGradient(c.x, c.y, 4, c.x, c.y, c.r);
+                grad.addColorStop(0, 'rgba(74, 222, 128, 0.45)');
+                grad.addColorStop(1, 'rgba(22, 101, 52, 0)');
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.arc(c.x, c.y, c.r, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // 퍼즐 장치 & 작고 은은하게 빛나는 단서 렌더링
+            for (const it of r.interactables) {
+                const cx = it.x + it.w / 2, cy = it.y + it.h / 2;
+                if (it.type === 'puzzle') {
+                    ctx.fillStyle = '#1e1b4b';
+                    ctx.strokeStyle = '#38bdf8';
+                    ctx.lineWidth = 2;
+                    ctx.fillRect(it.x, it.y, it.w, it.h);
+                    ctx.strokeRect(it.x, it.y, it.w, it.h);
+                    ctx.font = '18px sans-serif';
+                    ctx.textAlign = 'center';
+                    ctx.fillText('⚙️', cx, cy + 6);
+                } else if (it.type === 'clue') {
+                    // 작게 반짝이는 십자 별빛 글로우
+                    const pulse = 0.65 + Math.sin(time * 0.006) * 0.35;
+                    const grad = ctx.createRadialGradient(cx, cy, 1, cx, cy, 14);
+                    grad.addColorStop(0, `rgba(253, 224, 71, ${pulse})`);
+                    grad.addColorStop(1, 'rgba(253, 224, 71, 0)');
+                    ctx.fillStyle = grad;
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, 14, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.strokeStyle = `rgba(254, 240, 138, ${pulse})`;
+                    ctx.lineWidth = 1.8;
+                    ctx.beginPath();
+                    ctx.moveTo(cx - 7, cy); ctx.lineTo(cx + 7, cy);
+                    ctx.moveTo(cx, cy - 7); ctx.lineTo(cx, cy + 7);
+                    ctx.stroke();
+                } else if (it.type === 'uv_mark' && state.uvOn) {
+                    ctx.fillStyle = '#c084fc';
+                    ctx.font = 'bold 13px monospace';
+                    ctx.textAlign = 'center';
+                    ctx.fillText(it.uvText(), cx, cy);
+                }
+            }
+
+            // 괴물 렌더링
+            for (const m of state.activeMonsters) draw2DMonster(m, time);
+
+            // 플레이어 렌더링
+            if (!state.hidingIn) {
+                ctx.save();
+                ctx.translate(player.x, player.y);
+                ctx.rotate(player.angle);
+                ctx.fillStyle = '#38bdf8';
+                ctx.beginPath();
+                ctx.arc(0, 0, player.r, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = '#e0f2fe';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+                // 손전등 시선 방향
+                ctx.fillStyle = '#facc15';
+                ctx.beginPath();
+                ctx.arc(player.r - 3, 0, 4, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+            }
+
+            // 어둠 시야 제한 (손전등 / UV / 01호 암흑 파동)
+            const visionRadius = state.darknessEffectTimer > 0 ? 115 : (state.uvOn ? 235 : 210);
+            const darkGrad = ctx.createRadialGradient(player.x, player.y, visionRadius * 0.35, player.x, player.y, visionRadius);
+            if (state.uvOn) {
+                darkGrad.addColorStop(0, 'rgba(88, 28, 135, 0.08)');
+                darkGrad.addColorStop(0.75, 'rgba(30, 10, 60, 0.68)');
+                darkGrad.addColorStop(1, 'rgba(2, 4, 10, 0.96)');
+            } else {
+                darkGrad.addColorStop(0, 'rgba(0, 0, 0, 0)');
+                darkGrad.addColorStop(0.75, 'rgba(2, 4, 10, 0.65)');
+                darkGrad.addColorStop(1, 'rgba(2, 4, 10, 0.96)');
+            }
+            ctx.fillStyle = darkGrad;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.restore();
+        }
+
+        function gameLoop(time) {
+            updateGameLogic();
+            render2DScene(time);
+            requestAnimationFrame(gameLoop);
+        }
+
+        /* ============================================================================
+           10. 사망 / 포식 점프스케어 / 탈출 / 시작·재시작 제어
+           ============================================================================ */
+        function triggerGameOver(reason) {
+            state.gameOver = true;
+            state.started = false;
+            const titleEl = document.getElementById('end-title');
+            const descEl = document.getElementById('end-desc');
+            if (titleEl) {
+                titleEl.textContent = '사망 (EXPERIMENT TERMINATED)';
+                titleEl.className = 'text-2xl sm:text-3xl font-black text-red-500 mb-2';
+            }
+            if (descEl) descEl.textContent = reason || '어둠 속 피실험체에게 붙잡혀 실험체의 일부가 되었습니다.';
+            const modal = document.getElementById('end-modal');
+            if (modal) modal.classList.remove('hidden');
+        }
+
+        function triggerMonsterDevour(monster) {
+            if (state.gameOver || state.devouring) return;
+            state.devouring = true;
+            state.started = false;
+
+            const overlay = document.getElementById('devour-overlay');
+            const nameEl = document.getElementById('devour-monster-name');
+            const faceEl = document.getElementById('devour-monster-face');
+            if (nameEl) {
+                nameEl.textContent = monster ? `${monster.name}에게 삼켜졌습니다!` : '어둠 속 괴물에게 삼켜졌습니다!';
+            }
+            if (overlay) {
+                overlay.classList.remove('hidden');
+                overlay.classList.add('devour-shake');
+            }
+            if (faceEl) {
+                faceEl.classList.remove('devour-lunge');
+                void faceEl.offsetWidth;
+                faceEl.classList.add('devour-lunge');
+            }
+
+            audio.playScare();
+            setTimeout(() => audio.playScare(), 380);
+
+            setTimeout(() => {
+                if (overlay) {
+                    overlay.classList.add('hidden');
+                    overlay.classList.remove('devour-shake');
+                }
+                state.devouring = false;
+                triggerGameOver(monster ? `${monster.name}의 거대한 턱에 삼켜져 비명조차 남기지 못했습니다.` : '괴물에게 포식당했습니다.');
+            }, 1850);
+        }
+
+        function triggerVictory() {
+            state.gameOver = true;
+            state.started = false;
+            audio.playSuccess();
+            const titleEl = document.getElementById('end-title');
+            const descEl = document.getElementById('end-desc');
+            if (titleEl) {
+                titleEl.textContent = '탈출 성공! (ESCAPE COMPLETE)';
+                titleEl.className = 'text-2xl sm:text-3xl font-black text-emerald-400 mb-2';
+            }
+            if (descEl) {
+                const docs = ['doc_1', 'doc_2', 'doc_3'].filter(d => hasItem(d)).length;
+                descEl.textContent = `폐쇄된 루시드 실험 병동 1층 정문을 돌파해 생환했습니다! (수집한 기밀 문서: ${docs}/3개)`;
+            }
+            const modal = document.getElementById('end-modal');
+            if (modal) modal.classList.remove('hidden');
+        }
+
+        // 검정 시작 화면 상단에서 피가 흘러내리는 실시간 캔버스 애니메이션
+        function initBloodDripAnimation() {
+            const bCanvas = document.getElementById('blood-canvas');
+            if (!bCanvas) return;
+            const bCtx = bCanvas.getContext('2d');
+            let drips = [];
+
+            function resizeBloodCanvas() {
+                bCanvas.width = window.innerWidth;
+                bCanvas.height = window.innerHeight;
+                const count = Math.max(24, Math.floor(bCanvas.width / 36));
+                drips = Array.from({ length: count }, (_, i) => ({
+                    x: (i + 0.5) * (bCanvas.width / count) + (Math.random() - 0.5) * 18,
+                    y: Math.random() * bCanvas.height * 0.45,
+                    speed: 0.35 + Math.random() * 0.85,
+                    radius: 2.5 + Math.random() * 4.5,
+                    maxLen: bCanvas.height * (0.35 + Math.random() * 0.65),
+                    color: Math.random() > 0.35 ? '#991b1b' : '#7f1d1d'
+                }));
+            }
+
+            resizeBloodCanvas();
+            window.addEventListener('resize', resizeBloodCanvas);
+
+            function drawBlood() {
+                const startOverlay = document.getElementById('start-overlay');
+                if (startOverlay && !startOverlay.classList.contains('hidden')) {
+                    bCtx.fillStyle = '#000000';
+                    bCtx.fillRect(0, 0, bCanvas.width, bCanvas.height);
+
+                    const topGrad = bCtx.createLinearGradient(0, 0, 0, 42);
+                    topGrad.addColorStop(0, '#450a0a');
+                    topGrad.addColorStop(1, 'rgba(69, 10, 10, 0)');
+                    bCtx.fillStyle = topGrad;
+                    bCtx.fillRect(0, 0, bCanvas.width, 42);
+
+                    drips.forEach(d => {
+                        d.y += d.speed;
+                        if (d.y > d.maxLen) {
+                            d.y = 0;
+                            d.speed = 0.35 + Math.random() * 0.85;
+                            d.maxLen = bCanvas.height * (0.35 + Math.random() * 0.65);
+                        }
+
+                        const grad = bCtx.createLinearGradient(d.x, 0, d.x, d.y);
+                        grad.addColorStop(0, '#450a0a');
+                        grad.addColorStop(0.7, d.color);
+                        grad.addColorStop(1, '#dc2626');
+
+                        bCtx.strokeStyle = grad;
+                        bCtx.lineWidth = d.radius * 1.35;
+                        bCtx.lineCap = 'round';
+                        bCtx.beginPath();
+                        bCtx.moveTo(d.x, 0);
+                        bCtx.lineTo(d.x, d.y);
+                        bCtx.stroke();
+
+                        bCtx.fillStyle = '#dc2626';
+                        bCtx.beginPath();
+                        bCtx.arc(d.x, d.y, d.radius * 1.15, 0, Math.PI * 2);
+                        bCtx.fill();
+                    });
+                }
+                requestAnimationFrame(drawBlood);
+            }
+            requestAnimationFrame(drawBlood);
+        }
+
+        window.startGame = function () {
+            audio.init();
+            const startOverlay = document.getElementById('start-overlay');
+            if (startOverlay) startOverlay.classList.add('hidden');
+            state.started = true;
+            state.gameOver = false;
+            showBanner('4층 격리 병실 404호에서 깨어났습니다. 반짝이는 단서와 가구를 조사하세요.', 'cyan');
+        };
+
+        window.resetGame = function () {
+            Object.keys(state.flags).forEach(k => { state.flags[k] = false; });
+            state.sanity = 100;
+            state.danger = 5;
+            state.stamina = 100;
+            state.uvOn = false;
+            state.uvBattery = 100;
+            state.hidingIn = null;
+            state.inventory = [];
+            state.gameOver = false;
+            state.devouring = false;
+            state.started = true;
+            state.ward404Digits = [0, 0, 0, 0];
+            state.deskCodeDigits = [0, 0, 0, 0];
+            state.valveLevels = [2, 5, 1];
+            state.circuitSwitches = [false, false, false, false, false, false];
+            state.chemValues = [1, 1, 1];
+            state.directorCrestInput = [];
+            state.freqValue = 40;
+            state.phaseValue = 0;
+            state.boilerPressure = 40;
+            state.boilerTemp = 45;
+
+            randomizePuzzleSolutions();
+            randomizeLootPlacement();
+            goToRoom('floor4_404', { x: 220, y: 300 });
+
+            const endModal = document.getElementById('end-modal');
+            const devourOverlay = document.getElementById('devour-overlay');
+            const hideOverlay = document.getElementById('three-hide-overlay');
+            const startOverlay = document.getElementById('start-overlay');
+            if (endModal) endModal.classList.add('hidden');
+            if (devourOverlay) devourOverlay.classList.add('hidden');
+            if (hideOverlay) hideOverlay.classList.add('hidden');
+            if (startOverlay) startOverlay.classList.add('hidden');
+
+            window.closeModal();
+            updateInventoryUI();
+            updateHUD();
+            showBanner('새로운 실험 회차가 시작되었습니다. 모든 퍼즐의 정답이 변경되었습니다!', 'cyan');
+        };
+
+        // 초기 실행 설정
+        randomizePuzzleSolutions();
+        randomizeLootPlacement();
+        updateInventoryUI();
+        updateHUD();
+        initBloodDripAnimation();
+        requestAnimationFrame(gameLoop);
+    </script>
+</body>
+</html>
+```
